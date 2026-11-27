@@ -144,6 +144,7 @@
         musescore
         audacity
         ffmpeg
+        mpv
         spotify
         vlc
         stremio-linux-shell
