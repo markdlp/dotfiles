@@ -26,7 +26,7 @@
       nix.gc = {
         automatic = true;
         dates = "weekly";
-        options = "--delete-older-than 20d";
+        options = "--delete-older-than 5d";
       };
 
       # Allow proprietary software
@@ -97,29 +97,60 @@
         micro
         vim
         bat
+        delta
 
         # Search & navigation
         ripgrep
+        fd
         zoxide
         eza
 
-        # Monitoring & dev tools
+        # System & monitoring
         btop
+        dust
+        duf
+        procs
         fastfetch
+
+        # Dev & text utilities
         git
         git-lfs
         gh
         nixfmt
+        sd
+        tealdeer
+        viddy
 
         # Archives & networking utilities
+        ouch
         unzip
         zip
         wget
         curl
+        xh
+        doggo
 
         # Secrets management & credentials
         bitwarden-cli
         secretspec
       ];
+
+      environment.shellAliases = {
+        cat = "bat --paging=never";
+        ls = "eza";
+        ll = "eza -la";
+        la = "eza -a";
+        lt = "eza --tree";
+        find = "fd";
+        grep = "rg";
+        du = "dust";
+        df = "duf";
+        ps = "procs";
+        sed = "sd";
+        top = "btop";
+        htop = "btop";
+        watch = "viddy";
+        dig = "doggo";
+      };
     };
 }
