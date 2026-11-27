@@ -28,11 +28,37 @@
         wantedBy = [ "multi-user.target" ];
         after = [ "network-online.target" ];
         wants = [ "network-online.target" ];
-        path = [ pkgs.flatpak ];
+        path = with pkgs; [ flatpak coreutils gnugrep curl ];
         script = ''
-          flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak install -y --noninteractive flathub io.github.nelson_lang.Nelson || true
-          flatpak install -y --noninteractive flathub org.scilab.Scilab || true
+          needs_flathub=0
+          needs_nelson=0
+          needs_scilab=0
+
+          flatpak remotes --system --columns=name | grep -qx 'flathub' || needs_flathub=1
+          flatpak info --system io.github.nelson_lang.Nelson >/dev/null 2>&1 || needs_nelson=1
+          flatpak info --system org.scilab.Scilab >/dev/null 2>&1 || needs_scilab=1
+
+          if [ "$needs_flathub" -eq 0 ] && [ "$needs_nelson" -eq 0 ] && [ "$needs_scilab" -eq 0 ]; then
+            exit 0
+          fi
+
+          # NetworkManager-wait-online is disabled, so wait briefly for Flathub reachability
+          for _ in $(seq 1 10); do
+            if curl -fsSI --max-time 2 https://dl.flathub.org/repo/flathub.flatpakrepo >/dev/null 2>&1; then
+              break
+            fi
+            sleep 2
+          done
+
+          if [ "$needs_flathub" -eq 1 ]; then
+            flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          fi
+          if [ "$needs_nelson" -eq 1 ]; then
+            flatpak install -y --noninteractive flathub io.github.nelson_lang.Nelson || true
+          fi
+          if [ "$needs_scilab" -eq 1 ]; then
+            flatpak install -y --noninteractive flathub org.scilab.Scilab || true
+          fi
         '';
         serviceConfig = {
           Type = "oneshot";
@@ -85,7 +111,6 @@
 
         # Productivity, Office & Knowledge
         obsidian
-        logseq
         appflowy
         localsend
         zotero

@@ -28,6 +28,9 @@
           networking.networkmanager.enable = true;
           systemd.services.NetworkManager-wait-online.enable = false;
 
+          # Keep Bluetooth/BLE off by default at boot; enable manually when needed
+          hardware.bluetooth.powerOnBoot = false;
+
           # Bootloader
           boot.loader.systemd-boot.enable = true;
           boot.loader.efi.canTouchEfiVariables = true;

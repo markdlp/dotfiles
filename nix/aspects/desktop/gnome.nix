@@ -27,6 +27,13 @@
         alsa.enable = true;
         alsa.support32Bit = true;
         pulse.enable = true;
+
+        # Avoid X11 bell teardown crashes (_XIOError) when GDM's XWayland exits
+        extraConfig.pipewire."10-disable-x11-bell" = {
+          "context.properties" = {
+            "module.x11.bell" = false;
+          };
+        };
       };
 
       # --- GNOME SETTINGS & THEMES VIA DCONF ---
