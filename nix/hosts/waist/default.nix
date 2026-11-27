@@ -15,10 +15,14 @@
 
       # Host-specific settings
       (
-        { lib, ... }:
+        { lib, pkgs, ... }:
         {
           networking.hostName = "waist";
           system.stateVersion = "25.11";
+
+          environment.systemPackages = with pkgs; [
+            mpv
+          ];
 
           # Disable build-time local checks that trigger platform mismatch on x86 builders
           system.checks = lib.mkForce [ ];
