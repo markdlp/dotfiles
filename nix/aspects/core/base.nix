@@ -146,7 +146,6 @@
         du = "dust";
         df = "duf";
         ps = "procs";
-        sed = "sd";
         top = "btop";
         htop = "btop";
         watch = "viddy";

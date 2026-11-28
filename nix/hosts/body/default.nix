@@ -19,6 +19,7 @@
       config.flake.modules.nixos.dev-java
       config.flake.modules.nixos.dev-devenv
       config.flake.modules.nixos.dev-antigravity
+      config.flake.modules.nixos.dev-c
 
       # Host-specific settings
       (
@@ -27,6 +28,23 @@
           networking.hostName = "body";
           networking.networkmanager.enable = true;
           systemd.services.NetworkManager-wait-online.enable = false;
+
+          # Local DNS caching & resilient resolution (avoids ISP router DNS drops under concurrent Nix fetches)
+          services.resolved = {
+            enable = true;
+            settings.Resolve = {
+              MulticastDNS = false; # Handled by Avahi in core-base
+              DNS = [
+                "1.1.1.1#one.one.one.one"
+                "9.9.9.9#dns.quad9.net"
+              ];
+              FallbackDNS = [
+                "1.0.0.1#one.one.one.one"
+                "8.8.8.8#dns.google"
+              ];
+              DNSOverTLS = "opportunistic";
+            };
+          };
 
           # Keep Bluetooth/BLE off by default at boot; enable manually when needed
           hardware.bluetooth.powerOnBoot = false;

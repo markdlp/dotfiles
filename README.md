@@ -168,7 +168,7 @@ If you are physically logged into the target machine:
 
 ```zsh
 # On Body (Desktop)
-nix flake update --flake ~/dotfiles/nix && sudo nixos-rebuild switch --flake ~/dotfiles/nix\#body
+nix flake update --flake ~/dotfiles/nix && sudo nixos-rebuild switch --flake ~/dotfiles/nix#body
 
 # On Waist (Raspberry Pi 4)
 nix flake update --flake ~/dotfiles/nix && sudo nixos-rebuild switch --flake ~/dotfiles/nix\#waist

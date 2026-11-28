@@ -20,6 +20,52 @@
 
       environment.localBinInPath = true;
 
+      # --- JETBRAINS TOOLBOX & NATIVE IDE RUNTIME ---
+      environment.extraInit = ''
+        if [ -d "$HOME/.local/share/JetBrains/Toolbox/scripts" ]; then
+          export PATH="$HOME/.local/share/JetBrains/Toolbox/scripts:$PATH"
+        fi
+      '';
+
+      environment.sessionVariables.NIXOS_OZONE_WL = "1";
+
+      programs.nix-ld.libraries = with pkgs; [
+        stdenv.cc.cc.lib
+        zlib
+        glib
+        nss
+        nspr
+        alsa-lib
+        cups
+        dbus
+        expat
+        fontconfig
+        freetype
+        libGL
+        libxkbcommon
+        at-spi2-atk
+        at-spi2-core
+        cairo
+        gdk-pixbuf
+        gtk3
+        pango
+        libdrm
+        mesa
+        wayland
+        libX11
+        libXcomposite
+        libXdamage
+        libXext
+        libXfixes
+        libXrandr
+        libxcb
+        libXtst
+        libXi
+        libXrender
+        openssl
+        curl
+      ];
+
       # --- FLATPAK SUPPORT (NELSON & SCILAB NUMERICAL SOFTWARE) ---
       services.flatpak.enable = true;
 
