@@ -51,7 +51,9 @@
 
           # Bootloader
           boot.loader.systemd-boot.enable = true;
+          boot.loader.systemd-boot.configurationLimit = 5;
           boot.loader.efi.canTouchEfiVariables = true;
+          boot.loader.timeout = 10;
           boot.binfmt.emulatedSystems = [ "aarch64-linux" ];
 
           # Whonix KVM & virtual machine definitions
