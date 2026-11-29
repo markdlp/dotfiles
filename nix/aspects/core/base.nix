@@ -133,7 +133,20 @@
         # Secrets management & credentials
         bitwarden-cli
         secretspec
+
+        # Terminal capabilities (ensures xterm-kitty works over SSH on headless hosts)
+        kitty.terminfo
       ];
+
+      # --- SSH CLIENT HARDENING ---
+      programs.ssh.extraConfig = lib.mkAfter ''
+        Host *
+          ServerAliveInterval 30
+          ServerAliveCountMax 3
+          TCPKeepAlive yes
+          AddKeysToAgent yes
+          SendEnv COLORTERM
+      '';
 
       environment.shellAliases = {
         cat = "bat --paging=never";

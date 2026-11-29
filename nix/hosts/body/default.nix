@@ -11,6 +11,7 @@
       config.flake.modules.nixos.core-common
       config.flake.modules.nixos.desktop-gnome
       config.flake.modules.nixos.desktop-apps
+      config.flake.modules.nixos.desktop-kitty
       config.flake.modules.nixos.desktop-openspace
       config.flake.modules.nixos.desktop-mbse
       config.flake.modules.nixos.hardware-nvidia

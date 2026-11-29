@@ -16,9 +16,6 @@
         nativeMessagingHosts.packages = [ pkgs.firefoxpwa ];
       };
 
-      # --- KITTY TERMINAL CONFIGURATION ---
-      environment.etc."xdg/kitty/kitty.conf".source = ./kitty.conf;
-
       environment.localBinInPath = true;
 
       # --- JETBRAINS TOOLBOX & NATIVE IDE RUNTIME ---
@@ -145,9 +142,7 @@
 
       # --- GUI & DESKTOP APPLICATIONS ---
       environment.systemPackages = with pkgs; [
-        # Terminal & Editors
-        kitty
-        kitty.terminfo
+        # Editors
         vscode
         neovim
 
