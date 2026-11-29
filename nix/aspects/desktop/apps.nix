@@ -202,7 +202,12 @@
         handy
         rpi-imager
         angryipscanner
-        prismlauncher
+        (prismlauncher.override {
+          jdks = [
+            temurin-bin-21
+            temurin-bin-25
+          ];
+        })
         jetbrains-toolbox
       ];
     }
