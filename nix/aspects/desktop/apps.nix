@@ -6,6 +6,7 @@
     let
       openrocket = pkgs.callPackage ../../pkgs/openrocket/package.nix { };
       handy = pkgs.callPackage ../../pkgs/handy/package.nix { };
+      twine = pkgs.callPackage ../../pkgs/twine/package.nix { };
     in
     {
       # --- FIREFOX WITH PWA SUPPORT ---
@@ -202,6 +203,8 @@
         handy
         rpi-imager
         angryipscanner
+        godot_4
+        twine
         (prismlauncher.override {
           jdks = [
             temurin-bin-21
