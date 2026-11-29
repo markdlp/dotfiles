@@ -50,7 +50,7 @@ let
 
   src = fetchurl {
     url = "https://github.com/klembot/twinejs/releases/download/${version}/Twine-${version}-Linux-x64.zip";
-    hash = lib.fakeHash;
+    hash = "sha256-G9RzvKp0jj2A8DbSWhY4FzYWuhQ829LLhBDWBVCDq8I=";
   };
 
   desktopItem = makeDesktopItem {
@@ -116,6 +116,15 @@ stdenv.mkDerivation {
 
   desktopItems = [ desktopItem ];
 
+  unpackPhase = ''
+    runHook preUnpack
+    mkdir -p source
+    unzip -q "$src" -d source
+    runHook postUnpack
+  '';
+
+  sourceRoot = "source";
+
   installPhase = ''
     runHook preInstall
 
@@ -129,9 +138,14 @@ stdenv.mkDerivation {
     elif [ -x "$out/opt/twine/twine" ]; then
       bin_path="$out/opt/twine/twine"
     else
+      bin_path="$(find "$out/opt/twine" -maxdepth 2 -type f \( -name Twine -o -name twine \) | head -n 1)"
+    fi
+
+    if [ -z "$bin_path" ] || [ ! -e "$bin_path" ]; then
       echo "Could not find Twine executable in $out/opt/twine"
       exit 1
     fi
+    chmod +x "$bin_path"
 
     makeWrapper "$bin_path" "$out/bin/twine" \
       --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath [ libGL systemd wayland ]}" \
