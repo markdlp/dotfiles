@@ -192,6 +192,7 @@
         audacity
         ffmpeg
         mpv
+        deadbeef
         spotify
         vlc
         stremio-linux-shell
@@ -203,6 +204,7 @@
         handy
         rpi-imager
         angryipscanner
+        ciscoPacketTracer9
         godot_4
         twine
         (prismlauncher.override {
