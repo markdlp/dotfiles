@@ -96,18 +96,6 @@
             ];
           };
 
-          # SSH host aliases
-          programs.ssh.extraConfig = ''
-            Host myWaist
-              HostName waist.local
-              IdentityFile ~/.ssh/id_myWaist
-
-            Host myHair
-              HostName snf-889095.vm.okeanos.grnet.gr
-              IdentityFile ~/.ssh/id_myHair
-              Port 4994
-          '';
-
           system.stateVersion = "25.11";
         }
       )
