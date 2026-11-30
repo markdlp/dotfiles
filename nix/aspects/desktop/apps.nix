@@ -1,9 +1,20 @@
-{ ... }:
+{ inputs, ... }:
 
 {
   flake.modules.nixos.desktop-apps =
     { pkgs, ... }:
     let
+      pkgsUnstable = import inputs.nixpkgs-unstable {
+        inherit (pkgs.stdenv.hostPlatform) system;
+        config = {
+          allowUnfree = true;
+          # Zotero requires Firefox ESR 140 runtime; use Mozilla's prebuilt binary via
+          # nixpkgs-unstable instead of compiling broken source ESR 140 on nixos-26.05.
+          permittedInsecurePackages = [
+            "firefox-esr-140-bin-unwrapped-140.17.0esr"
+          ];
+        };
+      };
       openrocket = pkgs.callPackage ../../pkgs/openrocket/package.nix { };
       handy = pkgs.callPackage ../../pkgs/handy/package.nix { };
       twine = pkgs.callPackage ../../pkgs/twine/package.nix { };
@@ -155,7 +166,7 @@
         obsidian
         appflowy
         localsend
-        zotero
+        pkgsUnstable.zotero
         libreoffice-qt
         texliveFull
         hunspell
