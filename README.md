@@ -51,7 +51,7 @@ SSH keys and secrets are managed via **SecretSpec** and **Bitwarden**:
    export BW_SESSION=$(bw unlock --raw)
 
    # Run remote deployment with ephemeral key targeting Waist (works from any directory)
-   nix flake update --flake ~/dotfiles/nix && secretspec run -f ~/dotfiles/secretspec.toml -S waist -- nixos-rebuild switch --flake ~/dotfiles/nix#waist --target-host waist.local --sudo
+   secretspec run -f ~/dotfiles/secretspec.toml -S waist -- nixos-rebuild switch --flake ~/dotfiles/nix#waist --target-host waist.local --sudo
 
    # Or load key straight into ssh-agent in-memory
    eval $(ssh-agent)
@@ -80,16 +80,17 @@ The `nix/` folder contains declarative system configurations for all Nix machine
 
 ### Deployment & Rebuilding
 
-Configurations can be deployed and switched directly from your **Windows (NixOS-WSL)** environment over SSH, or locally on each physical machine.
+Configurations can be deployed and switched directly from **Body**, **Windows (NixOS-WSL)** over SSH, or locally on each physical machine.
 
-#### From Windows (NixOS-WSL)
+> [!IMPORTANT]
+> **Fast Rebuilds vs. Channel Upgrades:** Run `nixos-rebuild switch` on its own when applying dotfile edits so Nix reuses your pinned `flake.lock` and binary caches in seconds. Only run `nix flake update --flake ~/dotfiles/nix` intentionally when you want to pull newer upstream `nixpkgs` commits (which invalidates cached store paths and may trigger large downloads or uncached builds).
 
-From within your NixOS-WSL terminal (pointing to your dotfiles repository):
+#### From Body or Windows (NixOS-WSL)
 
 ##### 1. Rebuild Local WSL
 
 ```zsh
-nix flake update --flake ~/dotfiles/nix && sudo nixos-rebuild switch --flake ~/dotfiles/nix\#wsl
+sudo nixos-rebuild switch --flake ~/dotfiles/nix\#wsl
 ```
 
 ##### 2. Remote Deploy to Waist (Raspberry Pi 4) via SSH
@@ -101,7 +102,7 @@ Deploy to remote hosts using `--target-host` and `--sudo`. Derivations are evalu
 1. **Standard Deployment** (using keys restored in `~/.ssh/` via `./scripts/restore_ssh_keys.sh`):
 
    ```zsh
-   nix flake update --flake ~/dotfiles/nix && nixos-rebuild switch --flake ~/dotfiles/nix\#waist --target-host waist.local --sudo
+   nixos-rebuild switch --flake ~/dotfiles/nix\#waist --target-host waist.local --sudo
    ```
 
 2. **Safe Pre-flight Check (Dry Run)**:
@@ -120,7 +121,7 @@ Deploy to remote hosts using `--target-host` and `--sudo`. Derivations are evalu
 
    ```zsh
    export BW_SESSION=$(bw unlock --raw)
-   nix flake update --flake ~/dotfiles/nix && secretspec run -f ~/dotfiles/secretspec.toml -S waist -- nixos-rebuild switch --flake ~/dotfiles/nix\#waist --target-host waist.local --sudo
+   secretspec run -f ~/dotfiles/secretspec.toml -S waist -- nixos-rebuild switch --flake ~/dotfiles/nix\#waist --target-host waist.local --sudo
    ```
 
 ###### B. From Windows PowerShell
@@ -130,25 +131,26 @@ You can trigger remote deployments directly from a Windows PowerShell prompt:
 1. **Standard One-Liner**:
 
    ```powershell
-   wsl -d nixos -- zsh -l -c "nix flake update --flake ~/dotfiles/nix && nixos-rebuild switch --flake ~/dotfiles/nix#waist --target-host waist.local --sudo"
+   wsl -d nixos -- zsh -l -c "nixos-rebuild switch --flake ~/dotfiles/nix#waist --target-host waist.local --sudo"
    ```
 
 2. **With Bitwarden Vault Forwarding (SecretSpec)**:
 
    ```powershell
    $env:BW_SESSION = (bw unlock --raw)
-   wsl -d nixos -- zsh -l -c "nix flake update --flake ~/dotfiles/nix && BW_SESSION='$env:BW_SESSION' secretspec run -f ~/dotfiles/secretspec.toml -S waist -- nixos-rebuild switch --flake ~/dotfiles/nix#waist --target-host waist.local --sudo"
+   wsl -d nixos -- zsh -l -c "BW_SESSION='$env:BW_SESSION' secretspec run -f ~/dotfiles/secretspec.toml -S waist -- nixos-rebuild switch --flake ~/dotfiles/nix#waist --target-host waist.local --sudo"
    ```
 
 - **Body (Desktop Workstation - `x86_64-linux`):**
   When booted into Body (bare-metal dual-boot workstation), rebuild locally:
 
   ```zsh
-  nix flake update --flake ~/dotfiles/nix && sudo nixos-rebuild switch --flake ~/dotfiles/nix\#body
+  sudo nixos-rebuild switch --flake ~/dotfiles/nix\#body
   ```
 
 > [!TIP]
 >
+> - **Updating Flake Inputs Intentionally**: When you explicitly want to upgrade system packages across channels, run `nix flake update --flake ~/dotfiles/nix` before rebuilding.
 > - **Never use local `sudo` for remote deployments**: Do not run `sudo nixos-rebuild` when using `--target-host`; local `sudo` runs as `root` and will look in `/root/.ssh` instead of your user's `~/.ssh`. Remote privilege escalation is handled safely by the `--sudo` flag on the target host.
 > - **Flags breakdown**:
 >   - `--target-host`: The remote SSH target where the new system profile is activated (`waist.local` or `mark@waist.local`).
@@ -159,7 +161,7 @@ You can trigger remote deployments directly from a Windows PowerShell prompt:
 ##### 3. Rebuild Local WSL One-Liner from Windows PowerShell
 
 ```powershell
-wsl -d nixos -u root -- zsh -l -c "nix flake update --flake /home/mark/dotfiles/nix && nixos-rebuild switch --flake /home/mark/dotfiles/nix#wsl"
+wsl -d nixos -u root -- zsh -l -c "nixos-rebuild switch --flake /home/mark/dotfiles/nix#wsl"
 ```
 
 #### On-Device Local Rebuild (Fallback)
@@ -168,10 +170,10 @@ If you are physically logged into the target machine:
 
 ```zsh
 # On Body (Desktop)
-nix flake update --flake ~/dotfiles/nix && sudo nixos-rebuild switch --flake ~/dotfiles/nix#body
+sudo nixos-rebuild switch --flake ~/dotfiles/nix\#body
 
 # On Waist (Raspberry Pi 4)
-nix flake update --flake ~/dotfiles/nix && sudo nixos-rebuild switch --flake ~/dotfiles/nix\#waist
+sudo nixos-rebuild switch --flake ~/dotfiles/nix\#waist
 ```
 
 ### Detached & Background Deployments (Tmux & `job-run`)
