@@ -50,12 +50,12 @@ SSH keys and secrets are managed via **SecretSpec** and **Bitwarden**:
    # Unlock Bitwarden vault session
    export BW_SESSION=$(bw unlock --raw)
 
-   # Run remote deployment with ephemeral key targeting Waist
-   secretspec run -S waist -- nixos-rebuild switch --flake ~/dotfiles/nix#waist --target-host waist.local --sudo
+   # Run remote deployment with ephemeral key targeting Waist (works from any directory)
+   secretspec run -f ~/dotfiles/secretspec.toml -S waist -- nixos-rebuild switch --flake ~/dotfiles/nix#waist --target-host waist.local --sudo
 
    # Or load key straight into ssh-agent in-memory
    eval $(ssh-agent)
-   secretspec get SSH_KEY_WAIST | ssh-add -
+   secretspec get -f ~/dotfiles/secretspec.toml SSH_KEY_WAIST | ssh-add -
    ```
 
 3. **Local SSH Key Restoration**:
@@ -80,11 +80,12 @@ The `nix/` folder contains declarative system configurations for all Nix machine
 
 ### Deployment & Rebuilding
 
-Configurations can be deployed and switched directly from your **Windows (NixOS-WSL)** environment over SSH, or locally on each physical machine.
+Configurations can be deployed and switched directly from **Body**, **Windows (NixOS-WSL)** over SSH, or locally on each physical machine.
 
-#### From Windows (NixOS-WSL)
+> [!IMPORTANT]
+> **Fast Rebuilds vs. Channel Upgrades:** Run `nixos-rebuild switch` on its own when applying dotfile edits so Nix reuses your pinned `flake.lock` and binary caches in seconds. Only run `nix flake update --flake ~/dotfiles/nix` intentionally when you want to pull newer upstream `nixpkgs` commits (which invalidates cached store paths and may trigger large downloads or uncached builds).
 
-From within your NixOS-WSL terminal (pointing to your dotfiles repository):
+#### From Body or Windows (NixOS-WSL)
 
 ##### 1. Rebuild Local WSL
 
@@ -96,7 +97,7 @@ sudo nixos-rebuild switch --flake ~/dotfiles/nix\#wsl
 
 Deploy to remote hosts using `--target-host` and `--sudo`. Derivations are evaluated and built locally on your PC via QEMU binfmt emulation (`aarch64-linux`), then pushed to the Pi over SSH.
 
-###### A. From NixOS-WSL Terminal
+###### A. From Body or NixOS-WSL Terminal
 
 1. **Standard Deployment** (using keys restored in `~/.ssh/` via `./scripts/restore_ssh_keys.sh`):
 
@@ -120,7 +121,7 @@ Deploy to remote hosts using `--target-host` and `--sudo`. Derivations are evalu
 
    ```zsh
    export BW_SESSION=$(bw unlock --raw)
-   secretspec run -S waist -- nixos-rebuild switch --flake ~/dotfiles/nix\#waist --target-host waist.local --sudo
+   secretspec run -f ~/dotfiles/secretspec.toml -S waist -- nixos-rebuild switch --flake ~/dotfiles/nix\#waist --target-host waist.local --sudo
    ```
 
 ###### B. From Windows PowerShell
@@ -137,7 +138,7 @@ You can trigger remote deployments directly from a Windows PowerShell prompt:
 
    ```powershell
    $env:BW_SESSION = (bw unlock --raw)
-   wsl -d nixos -- zsh -l -c "BW_SESSION='$env:BW_SESSION' secretspec run -S waist -- nixos-rebuild switch --flake ~/dotfiles/nix#waist --target-host waist.local --sudo"
+   wsl -d nixos -- zsh -l -c "BW_SESSION='$env:BW_SESSION' secretspec run -f ~/dotfiles/secretspec.toml -S waist -- nixos-rebuild switch --flake ~/dotfiles/nix#waist --target-host waist.local --sudo"
    ```
 
 - **Body (Desktop Workstation - `x86_64-linux`):**
@@ -149,6 +150,7 @@ You can trigger remote deployments directly from a Windows PowerShell prompt:
 
 > [!TIP]
 >
+> - **Updating Flake Inputs Intentionally**: When you explicitly want to upgrade system packages across channels, run `nix flake update --flake ~/dotfiles/nix` before rebuilding.
 > - **Never use local `sudo` for remote deployments**: Do not run `sudo nixos-rebuild` when using `--target-host`; local `sudo` runs as `root` and will look in `/root/.ssh` instead of your user's `~/.ssh`. Remote privilege escalation is handled safely by the `--sudo` flag on the target host.
 > - **Flags breakdown**:
 >   - `--target-host`: The remote SSH target where the new system profile is activated (`waist.local` or `mark@waist.local`).
@@ -216,15 +218,169 @@ ssh-tmux waist.local
 ssh-tmux waist.local kernel-work
 ```
 
-#### 4. Tmux Keybindings Reference
+#### 4. Tmux Keybindings Quick Pointer
 
-- **Prefix**: `Ctrl-Space`
-- **Fuzzy Workspace Switcher**: `Ctrl-Space` + `f` (runs `tmux-sessionizer` with `fzf`)
-- **Vertical Split**: `Ctrl-Space` + `|` (opens in current working directory)
-- **Horizontal Split**: `Ctrl-Space` + `-` (opens in current working directory)
-- **New Window**: `Ctrl-Space` + `c` (opens in current working directory)
-- **Vim Navigation**: `Ctrl-Space` + `h` / `j` / `k` / `l`
-- **Vi Copy Mode**: `Ctrl-Space` + `[` (`v` to select, `y` to copy to system clipboard via OSC 52)
-- **Detach Session**: `Ctrl-Space` + `d`
-- **Reattach**: `tmux attach` or `tmux attach -t <name>`
+See the [Terminal Stack & Keybindings (Kitty, Tmux, Vim, Zsh)](#terminal-stack--keybindings-kitty-tmux-vim-zsh) section below for the complete Kitty and Tmux shortcut lists and cross-tool comparison matrix.
+
+---
+
+## Terminal Stack & Keybindings (Kitty, Tmux, Vim, Zsh)
+
+The terminal environment is intentionally layered so shortcuts **never collide** across tools:
+
+```mermaid
+flowchart LR
+    K["Kitty Terminal
+    Ctrl+Shift + key
+    OS Windows, GPU Tabs, Scrollback Pager, Kittens"] --> T["Tmux Multiplexer
+    Ctrl-Space + key / Ctrl-hjkl
+    Persistent Sessions, Panes, Windows, Copy Mode"]
+    T --> Z["Zsh (ZLE)
+    Ctrl-Backspace / Del / Arrows
+    Prompt & Line Editing"]
+    T --> V["Vim / Neovim
+    Ctrl-w + key / Ctrl-hjkl
+    Buffer Splits & Scrollback Pager"]
+```
+
+> [!NOTE]
+> **Modifier Ownership:**
+> - **Kitty** claims **`Ctrl+Shift`** (`kitty_mod`), leaving `Ctrl-Space`, `Ctrl-a/b`, and `Ctrl-h/j/k/l` untouched.
+> - **Tmux** claims **`Ctrl-Space`** as its prefix and **`Ctrl-h/j/k/l`** via `vim-tmux-navigator`.
+> - **Vim / Neovim** shares **`Ctrl-h/j/k/l`** (with `vim-tmux-navigator`) and uses **`Ctrl-w`** natively.
+
+### Cross-Tool Functionality Matrix (Kitty vs. Tmux vs. Vim vs. Zsh)
+
+| Functionality | Kitty (`kitty.nix`) | Tmux (`tmux.nix`) | Vim / Neovim | Zsh (`zsh.nix`) |
+| :--- | :--- | :--- | :--- | :--- |
+| **Side-by-Side Split** *(vertical divider)* | `Ctrl+Shift+\` *(or `Enter` auto)* | `Ctrl-Space` then `\|` | `Ctrl-w v` / `:vsplit` | — |
+| **Top / Bottom Split** *(horizontal divider)* | `Ctrl+Shift+-` *(or `Enter` auto)* | `Ctrl-Space` then `-` | `Ctrl-w s` / `:split` | — |
+| **Navigate Panes / Splits** | `Ctrl+Shift+h/j/k/l` | `Ctrl-h/j/k/l` *(or `Ctrl-\` prev)* | `Ctrl-w h/j/k/l` *(or `Ctrl-hjkl` w/ plugin)* | — |
+| **Resize Panes / Splits** | `Ctrl+Shift+r` *(interactive mode)* | `Ctrl-Space` then `Ctrl-Arrow` | `Ctrl-w +/-` / `Ctrl-w </>` / `Ctrl-w =` | — |
+| **Zoom / Stack Current Pane** | `Ctrl+Shift+z` *(stack layout)* | `Ctrl-Space` then `z` | `Ctrl-w _` + `Ctrl-w \|` | — |
+| **Cycle Layouts** | `Ctrl+Shift+Space` | `Ctrl-Space` then `Space` | `Ctrl-w H/J/K/L` *(move split)* | — |
+| **Close Pane / Split** | `Ctrl+Shift+w` | `Ctrl-Space` then `x` *(or `Ctrl-d`)* | `Ctrl-w c` / `:q` | `Ctrl-d` *(exit shell)* |
+| **New Tab / Window** *(in current dir)* | `Ctrl+Shift+t` | `Ctrl-Space` then `c` | `:tabnew` | — |
+| **Switch Tabs / Windows** | `Ctrl+Shift+Left` / `Right` | `Ctrl-Space` then `1`–`9` / `n` / `p` | `gT` / `gt` | — |
+| **Last Tab / Window** | `Ctrl+Shift+Left` / `Right` | `Ctrl-Space` `Ctrl-Space` *(or `l`)* | `g<Tab>` | — |
+| **Close Tab / Window** | `Ctrl+Shift+q` | `Ctrl-Space` then `&` | `:tabclose` | — |
+| **Scrollback & Search** | `Ctrl+Shift+s` *(opens Neovim pager; `q` quits)* | `Ctrl-Space` then `[` *(`/` search, `q` quit)* | `/` or `?` *(`n`/`N` next/prev)* | `Ctrl-r` *(fzf/history)* |
+| **Copy to System Clipboard** | `Ctrl+Shift+c` *(or drag-select)* | `Ctrl-Space` `[` → `v` → `y` *(OSC 52)* | `"+y` *(or `y` in scrollback pager)* | — |
+| **Paste from Clipboard** | `Ctrl+Shift+v` | `Ctrl-Space` `]` *(or `Y` in copy mode)* | `"+p` / `Ctrl+Shift+v` in Insert | `Ctrl+Shift+v` |
+| **Clear Screen** | — | `Ctrl-Space` then `Ctrl-l` | `:redraw!` | `Ctrl-l` |
+| **Fuzzy Jump / Switcher** | `Ctrl+Shift+p` then `f`/`h`/`i`/`l` *(hints)* | `Ctrl-Space` then `f` *(`tmux-sessionizer`)* | `:find` / fzf plugin | `z <dir>` *(`zoxide`)* |
+| **Reload Config** | `Ctrl+Shift+F5` | `tmux source /etc/tmux.conf` | `:source $MYVIMRC` | `exec zsh` |
+| **Detach / Keep Running** | Minimize OS window | `Ctrl-Space` then `d` *(`tmux attach` back)* | `Ctrl-z` *(suspend; `fg` to resume)* | `job-run -s <name> "<cmd>"` |
+
+---
+
+### Kitty Keybindings Reference (`nix/aspects/desktop/kitty.nix`)
+
+All Kitty shortcuts use `kitty_mod = Ctrl+Shift` unless noted otherwise.
+
+#### Splits, Windows & Layouts
+| Shortcut | Action |
+| :--- | :--- |
+| `Ctrl+Shift+Enter` | Open new split in current working directory (auto axis) |
+| `Ctrl+Shift+\` | Open vertical split (side-by-side) in current working directory |
+| `Ctrl+Shift+-` | Open horizontal split (top/bottom) in current working directory |
+| `Ctrl+Shift+w` | Close current Kitty window/split |
+| `Ctrl+Shift+h` / `j` / `k` / `l` | Focus neighboring Kitty window (Left / Down / Up / Right) |
+| `Ctrl+Shift+r` | Enter interactive window resize mode |
+| `Ctrl+Shift+z` | Toggle `stack` layout (zoom/unzoom active window) |
+| `Ctrl+Shift+Space` | Cycle layouts (`splits`, `tall`, `fat`, `stack`, `grid`) |
+
+#### Tabs (Top Powerline Bar)
+| Shortcut | Action |
+| :--- | :--- |
+| `Ctrl+Shift+t` | Open new tab in current working directory |
+| `Ctrl+Shift+q` | Close current tab |
+| `Ctrl+Shift+Right` / `Left` | Switch to next / previous tab |
+| `Ctrl+Shift+.` / `,` | Move current tab forward / backward |
+| `Ctrl+Shift+Alt+t` | Rename / set custom tab title |
+
+#### Scrollback, Shell Integration & Prompts
+| Shortcut | Action |
+| :--- | :--- |
+| `Ctrl+Shift+s` | Open full scrollback in ANSI-aware Neovim pager (`kitty-scrollback-pager`; press `q` to close) |
+| `Ctrl+Shift+g` | View last command output in pager |
+| `Ctrl+Shift+x` / `n` | Jump to previous / next shell prompt |
+| `Ctrl+Shift+Up` / `Down` | Scroll one line up / down |
+| `Ctrl+Shift+PageUp` / `PageDown` | Scroll one page up / down |
+
+#### Clipboard, Kittens & Pass-Through
+| Shortcut | Action |
+| :--- | :--- |
+| `Ctrl+Shift+c` / `v` | Copy to / paste from system clipboard (`copy_on_select` is also enabled) |
+| `Ctrl+Shift+u` | Open Unicode / Nerd Font glyph input picker (`kitten unicode_input`) |
+| `Ctrl+Shift+e` | Open URLs using keyboard hints (`open_url_with_hints`) |
+| `Ctrl+Shift+p` then `f` | Hints: pick and insert a file path |
+| `Ctrl+Shift+p` then `h` | Hints: pick and insert a Git commit hash |
+| `Ctrl+Shift+p` then `i` | Hints: pick and insert an IP address |
+| `Ctrl+Shift+p` then `l` | Hints: pick and insert an entire line |
+| `Ctrl+Shift+F5` | Reload `kitty.conf` |
+| `Ctrl+Backspace` / `Ctrl+Delete` | Pass-through CSI-u sequences for Zsh word deletion |
+
+> [!TIP]
+> **Smart SSH in Kitty:** Running `ssh <host>` inside Kitty automatically invokes `kitten ssh` (aliases: `kssh` for explicit kitten SSH, `ssh-plain` to bypass).
+
+---
+
+### Tmux Keybindings Reference (`nix/aspects/core/tmux.nix`)
+
+**Prefix:** `Ctrl-Space` (press `Ctrl-Space` then `Space` to send a literal `Ctrl-Space` to an inner app).
+
+#### Sessions & Workspaces
+| Shortcut | Action |
+| :--- | :--- |
+| `Ctrl-Space` then `f` | Fuzzy workspace switcher (`tmux-sessionizer` with `fzf`) |
+| `Ctrl-Space` then `d` | Detach from current session (`tmux attach` or `tmux attach -t <name>` to reattach) |
+| `Ctrl-Space` then `s` | Interactive session/window tree switcher |
+| `Ctrl-Space` then `$` | Rename current session |
+| `Ctrl-Space` then `Ctrl-s` | Save session layout & pane contents (`tmux-resurrect`, auto-saved every 15m via `continuum`) |
+| `Ctrl-Space` then `Ctrl-r` | Restore saved session (`tmux-resurrect`, auto-restored on start via `continuum`) |
+
+#### Panes & Windows (1-based indexing)
+| Shortcut | Action |
+| :--- | :--- |
+| `Ctrl-Space` then `\|` | Side-by-side split in current working directory |
+| `Ctrl-Space` then `-` | Top/bottom split in current working directory |
+| `Ctrl-Space` then `c` | New window in current working directory |
+| `Ctrl-h` / `j` / `k` / `l` *(no prefix)* | Seamless pane/split navigation across Tmux & Vim (`vim-tmux-navigator`) |
+| `Ctrl-\` *(no prefix)* | Switch to previous Tmux pane / Vim split |
+| `Ctrl-Space` then `Ctrl-l` | Clear terminal screen (replaces `Ctrl-l` inside Tmux) |
+| `Ctrl-Space` then `z` | Zoom / unzoom active pane |
+| `Ctrl-Space` then `Ctrl-Space` | Jump to last active window |
+| `Ctrl-Space` then `1`–`9` / `n` / `p` | Switch window by number / next / previous |
+| `Ctrl-Space` then `w` | Interactive window & pane preview tree |
+| `Ctrl-Space` then `,` | Rename current window |
+| `Ctrl-Space` then `x` / `&` | Close current pane / kill current window |
+| `Ctrl-Space` then `Ctrl-Arrow` | Resize active pane |
+
+#### Vi Copy Mode & Clipboard (`tmux-yank` + OSC 52)
+| Shortcut | Action |
+| :--- | :--- |
+| `Ctrl-Space` then `[` | Enter Vi copy mode (`q` or `Esc` to exit) |
+| `v` *(in copy mode)* | Begin selection |
+| `y` *(in copy mode)* | Copy selection to system clipboard via OSC 52 & exit copy mode |
+| `Y` / `M-y` *(in copy mode)* | Paste / copy & immediately paste |
+| `!` *(in copy mode)* | Copy selection without trailing newline |
+| `Ctrl-Space` then `y` | Copy current shell command line (`tmux-yank`) |
+| `Ctrl-Space` then `Y` | Copy current pane working directory (`tmux-yank`) |
+| `Ctrl-Space` then `]` | Paste most recent Tmux buffer |
+
+---
+
+### Zsh Line-Editing Reference (`nix/aspects/core/zsh.nix`)
+
+| Shortcut | Action |
+| :--- | :--- |
+| `Ctrl+Backspace` | Delete word backward (`backward-kill-word`) |
+| `Ctrl+Delete` | Delete word forward (`kill-word`) |
+| `Ctrl+Left` / `Alt+Left` | Jump backward one word |
+| `Ctrl+Right` / `Alt+Right` | Jump forward one word |
+| `Home` / `End` | Jump to start / end of command line |
+| `Shift+Tab` | Reverse cycle through completion menu |
+| `Ctrl+l` | Clear screen *(use `Ctrl-Space` `Ctrl-l` inside Tmux)* |
+
 

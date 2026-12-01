@@ -1,11 +1,23 @@
-{ ... }:
+{ inputs, ... }:
 
 {
   flake.modules.nixos.desktop-apps =
     { pkgs, ... }:
     let
+      pkgsUnstable = import inputs.nixpkgs-unstable {
+        inherit (pkgs.stdenv.hostPlatform) system;
+        config = {
+          allowUnfree = true;
+          # Zotero requires Firefox ESR 140 runtime; use Mozilla's prebuilt binary via
+          # nixpkgs-unstable instead of compiling broken source ESR 140 on nixos-26.05.
+          permittedInsecurePackages = [
+            "firefox-esr-140-bin-unwrapped-140.17.0esr"
+          ];
+        };
+      };
       openrocket = pkgs.callPackage ../../pkgs/openrocket/package.nix { };
       handy = pkgs.callPackage ../../pkgs/handy/package.nix { };
+      twine = pkgs.callPackage ../../pkgs/twine/package.nix { };
     in
     {
       # --- FIREFOX WITH PWA SUPPORT ---
@@ -15,10 +27,53 @@
         nativeMessagingHosts.packages = [ pkgs.firefoxpwa ];
       };
 
-      # --- KITTY TERMINAL CONFIGURATION ---
-      environment.etc."xdg/kitty/kitty.conf".source = ./kitty.conf;
-
       environment.localBinInPath = true;
+
+      # --- JETBRAINS TOOLBOX & NATIVE IDE RUNTIME ---
+      environment.extraInit = ''
+        if [ -d "$HOME/.local/share/JetBrains/Toolbox/scripts" ]; then
+          export PATH="$HOME/.local/share/JetBrains/Toolbox/scripts:$PATH"
+        fi
+      '';
+
+      environment.sessionVariables.NIXOS_OZONE_WL = "1";
+
+      programs.nix-ld.libraries = with pkgs; [
+        stdenv.cc.cc.lib
+        zlib
+        glib
+        nss
+        nspr
+        alsa-lib
+        cups
+        dbus
+        expat
+        fontconfig
+        freetype
+        libGL
+        libxkbcommon
+        at-spi2-atk
+        at-spi2-core
+        cairo
+        gdk-pixbuf
+        gtk3
+        pango
+        libdrm
+        mesa
+        wayland
+        libX11
+        libXcomposite
+        libXdamage
+        libXext
+        libXfixes
+        libXrandr
+        libxcb
+        libXtst
+        libXi
+        libXrender
+        openssl
+        curl
+      ];
 
       # --- FLATPAK SUPPORT (NELSON & SCILAB NUMERICAL SOFTWARE) ---
       services.flatpak.enable = true;
@@ -98,9 +153,7 @@
 
       # --- GUI & DESKTOP APPLICATIONS ---
       environment.systemPackages = with pkgs; [
-        # Terminal & Editors
-        kitty
-        kitty.terminfo
+        # Editors
         vscode
         neovim
 
@@ -113,7 +166,7 @@
         obsidian
         appflowy
         localsend
-        zotero
+        pkgsUnstable.zotero
         libreoffice-qt
         texliveFull
         hunspell
@@ -145,6 +198,7 @@
         audacity
         ffmpeg
         mpv
+        deadbeef
         spotify
         vlc
         stremio-linux-shell
@@ -156,7 +210,15 @@
         handy
         rpi-imager
         angryipscanner
-        prismlauncher
+        ciscoPacketTracer9
+        godot_4
+        twine
+        (prismlauncher.override {
+          jdks = [
+            temurin-bin-21
+            temurin-bin-25
+          ];
+        })
         jetbrains-toolbox
       ];
     }

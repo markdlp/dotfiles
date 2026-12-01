@@ -49,5 +49,10 @@ in
           };
         };
       };
+
+      # Expose NixOS-managed /etc/static/gitconfig inside FHS sandboxes (e.g. antigravity-ide-fhs)
+      environment.sessionVariables = {
+        GIT_CONFIG_SYSTEM = "/etc/static/gitconfig";
+      };
     };
 }

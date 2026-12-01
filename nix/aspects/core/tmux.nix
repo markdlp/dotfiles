@@ -180,11 +180,18 @@ INNER
         fi
 
         TARGET="$1"
-        REMOTE_SESSION="''${2:-main}"
-        shift || true
+        shift
+        REMOTE_SESSION="main"
+        if [[ $# -ge 1 && "$1" != -* ]]; then
+          REMOTE_SESSION="$1"
+          shift
+        fi
         EXTRA_ARGS=("$@")
 
         echo "Connecting to $TARGET with persistent tmux session '$REMOTE_SESSION'..."
+        if [[ -n "''${KITTY_WINDOW_ID:-}" && -t 0 && -t 1 ]] && command -v kitten >/dev/null 2>&1; then
+          exec kitten ssh -t "''${EXTRA_ARGS[@]}" "$TARGET" "tmux new-session -A -s $REMOTE_SESSION"
+        fi
         exec ssh -t "''${EXTRA_ARGS[@]}" "$TARGET" "tmux new-session -A -s $REMOTE_SESSION"
       '';
     in
@@ -213,6 +220,11 @@ INNER
           set -g renumber-windows on
           set -g status-position bottom
           set -s set-clipboard on
+          set -g extended-keys on
+          set -g extended-keys-format csi-u
+          set -g allow-passthrough on
+          set -as terminal-features ",xterm-kitty:RGB,extkeys,usstyle,sync,clipboard"
+          set -as terminal-overrides ",xterm-kitty:Tc"
 
           # Intuitive splits in current working directory
           bind | split-window -h -c "#{pane_current_path}"

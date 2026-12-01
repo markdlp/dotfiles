@@ -11,6 +11,7 @@
       config.flake.modules.nixos.dev-gnuradio
       config.flake.modules.nixos.dev-java
       config.flake.modules.nixos.dev-antigravity
+      config.flake.modules.nixos.dev-c
 
       # Host-specific settings
       (
