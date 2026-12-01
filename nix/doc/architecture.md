@@ -1,0 +1,102 @@
+# NixOS Dendritic Architecture & Host Profiles
+
+This document details the module system, multi-channel package strategy, binary caches, and host-specific hardware configurations under [`nix/`](../).
+
+---
+
+## 1. The Dendritic Pattern (`flake-parts` + `import-tree`)
+
+Instead of maintaining nested manual `imports = [ ... ]` trees or host-coupled module paths, the flake uses the **Dendritic Pattern**:
+
+1. **Auto-Discovery (`import-tree`)**: [`nix/flake.nix`](../flake.nix) passes `(import-tree ./aspects)` into `flake-parts.lib.mkFlake`. Every `.nix` file anywhere under [`nix/aspects/`](../aspects/) is automatically discovered and evaluated as a `flake-parts` module.
+2. **Named NixOS Aspects**: Each file exports a self-contained NixOS module under `flake.modules.nixos.<aspect-name>` (enabled by `inputs.flake-parts.flakeModules.modules`).
+3. **Composable Host Definitions**: Host configurations in [`nix/hosts/<hostname>/default.nix`](../hosts/) select the exact aspects they need via `config.flake.modules.nixos.<aspect-name>`.
+
+```mermaid
+flowchart LR
+    F["nix/flake.nix
+    flake-parts + import-tree"] --> A["nix/aspects/**.nix
+    flake.modules.nixos.*"]
+    A --> C["core-common
+    base + users + zsh + tmux"]
+    C --> B["body (x86_64-linux)
+    nixos-26.05"]
+    C --> W["waist (aarch64-linux)
+    nixpkgs-unstable"]
+    C --> L["wsl (x86_64-linux)
+    nixpkgs-unstable"]
+```
+
+---
+
+## 2. Multi-Channel & Binary Cache Strategy
+
+### Channel Pinning vs. Selective Unstable Overlays
+
+| Host | Base Channel | Rationale & Selective Unstable Packages |
+| :--- | :--- | :--- |
+| **`body`** | `nixpkgs` (`nixos-26.05`) | Stable desktop base (`GNOME`, `NVIDIA`, `KVM`). Selectively pulls fast-moving packages from `nixpkgs-unstable` (`pkgsUnstable`): `secretspec` (0.21+), `bitwarden-cli`, `zotero` (prebuilt Firefox ESR 140 runtime), `devenv`, `cachix`, and `antigravity-ide-fhs`. |
+| **`waist`** | `nixpkgs-unstable` | Rolling packages and current Raspberry Pi 4 kernel/firmware support (`aarch64-linux`). |
+| **`wsl`** | `nixpkgs-unstable` | Rolling CLI/dev toolchains synced with `nixos-wsl` (`inputs.nixos-wsl.inputs.nixpkgs.follows = "nixpkgs-unstable"`). |
+
+### Configured Binary Substituters
+
+| Cache URL | Defined In | Purpose |
+| :--- | :--- | :--- |
+| `https://cache.nixos.org` | NixOS default | Official NixOS & `nixpkgs-unstable` binary cache |
+| `https://cache.numtide.com` | [`aspects/dev/antigravity.nix`](../aspects/dev/antigravity.nix) | Prebuilt `llm-agents.nix` packages (`antigravity-cli`, `antigravity-hub`) |
+| `https://devenv.cachix.org` | [`aspects/dev/devenv.nix`](../aspects/dev/devenv.nix) | Prebuilt `devenv` and `cachix` binaries |
+
+---
+
+## 3. Aspect-to-Host Matrix
+
+`core-common` ([`aspects/core/default.nix`](../aspects/core/default.nix)) bundles the four `core-*` modules and is imported by every host.
+
+| Aspect Module | Source File | `body` | `waist` | `wsl` | Summary |
+| :--- | :--- | :---: | :---: | :---: | :--- |
+| `core-base` | [`aspects/core/base.nix`](../aspects/core/base.nix) | ✔ | ✔ | ✔ | Nix daemon, GC (`5d`), `Europe/Athens` + `el_GR` locale, Avahi mDNS, `nix-ld`, SSH config, Rust CLI suite, `secretspec` + `bw` |
+| `core-users` | [`aspects/core/users.nix`](../aspects/core/users.nix) | ✔ | ✔ | ✔ | User `mark` (`wheel`, `networkmanager`), SSH `authorizedKeys`, global Git + LFS (`GIT_CONFIG_SYSTEM`) |
+| `core-zsh` | [`aspects/core/zsh.nix`](../aspects/core/zsh.nix) | ✔ | ✔ | ✔ | Zsh + Oh-My-Zsh, Oh-My-Posh (`catppuccin_mocha`), hardened ZLE bindings, smart `kitten ssh`, `rebuild-*-bg` aliases, Nerd Fonts |
+| `core-tmux` | [`aspects/core/tmux.nix`](../aspects/core/tmux.nix) | ✔ | ✔ | ✔ | Tmux (`Ctrl-Space`), Tokyo Night, `resurrect`/`continuum`, OSC 52 `yank`, `job-run`, `tmux-sessionizer`, `ssh-tmux` |
+| `desktop-gnome` | [`aspects/desktop/gnome.nix`](../aspects/desktop/gnome.nix) | ✔ | — | — | GDM + GNOME, PipeWire (X11 bell teardown fix), CUPS, `dash-to-panel`, `Papirus-Dark` via `dconf` |
+| `desktop-apps` | [`aspects/desktop/apps.nix`](../aspects/desktop/apps.nix) | ✔ | — | — | Workstation GUI apps, Firefox PWA, JetBrains `nix-ld` libraries, Flathub service (`nelson`, `scilab`), Zotero Better BibTeX hook |
+| `desktop-kitty` | [`aspects/desktop/kitty.nix`](../aspects/desktop/kitty.nix) | ✔ | — | — | Kitty (`Ctrl+Shift`), Catppuccin Mocha, `kitty-scrollback-pager` (Neovim), `~/.config/kitty/ssh.conf` |
+| `desktop-openspace` | [`aspects/desktop/openspace.nix`](../aspects/desktop/openspace.nix) | ✔ | — | — | Custom-wrapped OpenSpace astronomy visualization engine |
+| `desktop-mbse` | [`aspects/desktop/mbse.nix`](../aspects/desktop/mbse.nix) | ✔ | — | — | Bubblewrap-sandboxed Eclipse Capella (`capella`, `capella-online`), `scram`, and `mbse-shell` |
+| `hardware-nvidia` | [`aspects/hardware/nvidia.nix`](../aspects/hardware/nvidia.nix) | ✔ | — | — | Proprietary NVIDIA driver, modesetting, fine-grained power management, PRIME offload (`PCI:1:0:0` / `PCI:7:0:0`) |
+| `hardware-rpi` | [`aspects/hardware/raspberry-pi.nix`](../aspects/hardware/raspberry-pi.nix) | — | ✔ | — | RPi 4 firmware, `vc4-kms-v3d`, `arm_boost`, `wpa_supplicant` (`/root/wireless.env`), hardened `sshd` |
+| `virtualisation-docker` | [`aspects/virtualisation/docker.nix`](../aspects/virtualisation/docker.nix) | ✔ | ✔ | —* | Docker daemon with CDI enabled, `nftables`, auto-enables `nvidia-container-toolkit` when NVIDIA driver is active |
+| `virtualisation-libvirt` | [`aspects/virtualisation/libvirt.nix`](../aspects/virtualisation/libvirt.nix) | ✔ | — | — | `NixVirt`, QEMU/KVM, `swtpm`, `virt-manager`, `dnsmasq` |
+| `dev-antigravity` | [`aspects/dev/antigravity.nix`](../aspects/dev/antigravity.nix) | ✔ | — | ✔ | `antigravity-cli` (`agy`), `antigravity-hub`, `antigravity-ide-fhs`, Numtide binary cache |
+| `dev-c` | [`aspects/dev/c.nix`](../aspects/dev/c.nix) | ✔ | — | ✔ | `gnumake`, `clang-tools`, `universal-ctags`, `bear`, `gdb` |
+| `dev-devenv` | [`aspects/dev/devenv.nix`](../aspects/dev/devenv.nix) | ✔ | — | — | `devenv`, `cachix`, `direnv` + `nix-direnv`, Devenv Cachix binary cache |
+| `dev-gnuradio` | [`aspects/dev/gnuradio.nix`](../aspects/dev/gnuradio.nix) | ✔ | — | ✔ | GNU Radio (`osmosdr`, `numpy`, `pyqt5`), `xterm` `x-terminal-emulator` shim, `.desktop` launcher |
+| `dev-java` | [`aspects/dev/java.nix`](../aspects/dev/java.nix) | — | — | ✔ | Eclipse Temurin JDK 25 (`programs.java`) |
+| `wsl` | [`aspects/wsl/default.nix`](../aspects/wsl/default.nix) | — | — | ✔ | `NixOS-WSL`, Docker Desktop integration + FHS `/bin` & `/usr/bin` shims, `aarch64` `binfmt`, Windows `.aws`/`.azure` symlinks |
+
+*\*Note: On `wsl`, the Docker daemon runs via Windows Docker Desktop (`wsl.docker-desktop.enable = true`) paired with `pkgs.docker-client` rather than a separate Linux `dockerd` service.*
+
+---
+
+## 4. Host-Specific Engineering Details
+
+### `body` — Dual-Boot Desktop Workstation ([`hosts/body/default.nix`](../hosts/body/default.nix))
+
+- **Dual-Boot RTC Clock Sync**: `time.hardwareClockInLocalTime = true` (in `core-base`) keeps the motherboard RTC in local time (`Europe/Athens`), preventing 2-hour clock shifts when rebooting between Windows and NixOS.
+- **Resilient DNS + Avahi mDNS Split**:
+  - `services.resolved` provides local DNS caching and opportunistic DNS-over-TLS (`1.1.1.1#one.one.one.one`, `9.9.9.9#dns.quad9.net`) to prevent ISP router drops during parallel Nix fetches.
+  - `MulticastDNS = false` is explicitly set in `resolved` so Avahi (`core-base`) owns `.local` discovery without port `5353` conflicts. Avahi ignores virtual bridges (`virbr*`, `docker*`).
+- **Fast Boot & Off-Device ARM Builds**: `NetworkManager-wait-online.enable = false`, `hardware.bluetooth.powerOnBoot = false`, `systemd-boot` capped at 5 generations, and `boot.binfmt.emulatedSystems = [ "aarch64-linux" ]` for compiling `waist` closures locally.
+
+### `waist` — Headless Raspberry Pi 4 ([`hosts/waist/default.nix`](../hosts/waist/default.nix))
+
+- **Out-of-Store Wi-Fi Credentials**: [`aspects/hardware/raspberry-pi.nix`](../aspects/hardware/raspberry-pi.nix) configures `networking.wireless` on `wlan0` with `secretsFile = "/root/wireless.env"` and `pskRaw = "ext:WIFI_PSK"`. The PSK remains root-readable (`0600`) on the Pi and never enters world-readable `/nix/store` derivations.
+- **Cross-Build Check Bypass**: `system.checks = lib.mkForce [ ]` disables build-time local execution checks that otherwise fail with architecture mismatch errors when building `aarch64-linux` derivations via QEMU `binfmt` on `x86_64-linux` hosts.
+- **Hardened OpenSSH Server**: Root SSH login and password authentication are disabled; access is strictly via the Ed25519 keys in `core-users`.
+
+### `wsl` — NixOS on WSL2 ([`hosts/wsl/default.nix`](../hosts/wsl/default.nix) & [`aspects/wsl/default.nix`](../aspects/wsl/default.nix))
+
+- **Docker Desktop FHS Compatibility**: Docker Desktop probes WSL distributions via `wsl.exe -e test` and `wsl.exe -e whoami` without invoking a login shell, expecting standard `/bin` and `/usr/bin` paths. Both `system.activationScripts.fhsBin` and `systemd.tmpfiles.rules` maintain symlinks for `coreutils`, `bash`, and `nixos-rebuild` in `/bin` and `/usr/bin`.
+- **Unprotected `binfmt` for QEMU**: `wsl.wslConf.boot.protectBinfmt = false` allows `systemd-binfmt` to register the `aarch64-linux` QEMU user-mode emulator inside WSL2.
+- **FHS Sandbox Git Inheritance**: [`aspects/core/users.nix`](../aspects/core/users.nix) sets `GIT_CONFIG_SYSTEM = "/etc/static/gitconfig"` so FHS bubblewrap environments (such as `antigravity-ide-fhs`, which replaces `/etc`) still inherit the system Git identity and Git LFS configuration.
