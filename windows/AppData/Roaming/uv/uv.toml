@@ -1,0 +1,6 @@
+# Managed by chezmoi (windows/AppData/Roaming/uv/uv.toml)
+# Isolate uv from system/IDE embedded Pythons (Visual Studio, Blender, MATLAB, WindowsApps stubs)
+python-preference = "only-managed"
+
+# Automatically download the latest stable uv-managed Python into %APPDATA%\uv\python on demand
+python-downloads = "automatic"

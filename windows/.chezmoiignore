@@ -1,6 +1,7 @@
 **/*.ppk
 **/*id_rsa
 **/*id_ed25519
+README.md
 
 # Ignore all files starting with id_ in the .ssh directory
 .ssh/id_*

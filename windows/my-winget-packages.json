@@ -7,6 +7,7 @@
 			"Packages" : 
 			[
 				{ "PackageIdentifier" : "angryziber.AngryIPScanner" },
+				{ "PackageIdentifier" : "astral-sh.uv" },
 				{ "PackageIdentifier" : "ATLauncher.ATLauncher" },
 				{ "PackageIdentifier" : "Balena.Etcher" },
 				{ "PackageIdentifier" : "Bitwarden.Bitwarden" },

@@ -24,12 +24,10 @@ function Get-EpochSeconds {
 
 function Get-FileMtimeEpoch {
     param([string]$Path)
-    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
-        return [long]0
-    }
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return [long]0 }
     return Get-EpochSeconds (Get-Item -LiteralPath $Path).LastWriteTimeUtc
 }
-
+ 
 function Get-PrismGameDir {
     param([string]$InstanceDir)
     $dotMc = Join-Path $InstanceDir ".minecraft"
