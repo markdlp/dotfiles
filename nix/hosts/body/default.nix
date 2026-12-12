@@ -24,7 +24,7 @@
 
       # Host-specific settings
       (
-        { ... }:
+        { lib, ... }:
         {
           networking.hostName = "body";
           networking.networkmanager.enable = true;
@@ -61,11 +61,33 @@
           virtualisation.libvirt.connections."qemu:///system" = {
             networks = [
               {
+                definition = inputs.NixVirt.lib.network.writeXML (
+                  inputs.NixVirt.lib.network.templates.bridge {
+                    name = "default";
+                    uuid = "7b8c9d0e-0000-4000-8000-abcdef123456";
+                    bridge_name = "virbr0";
+                    subnet_byte = 122;
+                  }
+                );
+                active = true;
+              }
+              {
                 definition = ./whonix/Whonix_external_network.xml;
                 active = true;
               }
               {
                 definition = ./whonix/Whonix_internal_network.xml;
+                active = true;
+              }
+            ];
+            pools = [
+              {
+                definition = inputs.NixVirt.lib.pool.writeXML {
+                  type = "dir";
+                  name = "default";
+                  uuid = "a1e7f92c-f9ad-43ee-bfbd-459629ce9471";
+                  target.path = "/var/lib/libvirt/images";
+                };
                 active = true;
               }
             ];
@@ -80,16 +102,48 @@
               }
               {
                 definition = inputs.NixVirt.lib.domain.writeXML (
-                  inputs.NixVirt.lib.domain.templates.linux {
-                    name = "marksHat";
-                    uuid = "e5f6a7b8-5555-4eee-cccc-abcdef123456";
-                    memory = {
-                      count = 4;
-                      unit = "GiB";
-                    };
-                    bridge_name = "virbr1";
-                    storage_vol = /var/lib/libvirt/images/marksHat.qcow2;
-                  }
+                  lib.recursiveUpdate
+                    (inputs.NixVirt.lib.domain.templates.linux {
+                      name = "marksHat";
+                      uuid = "e5f6a7b8-5555-4eee-cccc-abcdef123456";
+                      memory = {
+                        count = 4;
+                        unit = "GiB";
+                      };
+                      bridge_name = "virbr0";
+                      storage_vol = /var/lib/libvirt/images/marksHat.qcow2;
+                    })
+                    {
+                      # Shared memfd memory backing required by VirtioFS
+                      memoryBacking = {
+                        source.type = "memfd";
+                        access.mode = "shared";
+                      };
+                      devices = {
+                        # Pin SPICE OpenGL to the AMD iGPU (PCI:7:0:0) so libvirt doesn't
+                        # auto-pick the discrete NVIDIA render node (blocked by cgroup ACLs
+                        # and kept in D3cold by PRIME offload finegrained power management).
+                        graphics.gl.rendernode = "/dev/dri/by-path/pci-0000:07:00.0-render";
+                        # Isolated VirtioFS shares for Kali (RW exchange + RO tools/wordlists)
+                        filesystem = [
+                          {
+                            type = "mount";
+                            accessmode = "passthrough";
+                            driver.type = "virtiofs";
+                            source.dir = "/home/mark/Workspaces/kali-share";
+                            target.dir = "kali-share";
+                          }
+                          {
+                            type = "mount";
+                            accessmode = "passthrough";
+                            driver.type = "virtiofs";
+                            source.dir = "/home/mark/Workspaces/kali-tools";
+                            target.dir = "kali-tools";
+                            readonly = { };
+                          }
+                        ];
+                      };
+                    }
                 );
                 active = false;
               }

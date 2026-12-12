@@ -5,8 +5,8 @@
 
   <genid/>
 
-  <memory dumpCore='off' unit='GB'>2</memory>
-  <currentMemory unit='GB'>2</currentMemory>
+  <memory dumpCore='off' unit='GB'>4</memory>
+  <currentMemory unit='GB'>4</currentMemory>
   <memoryBacking>
     <allocation mode='ondemand'/>
     <discard/>
@@ -17,7 +17,7 @@
     <weight>250</weight>
   </blkiotune>
 
-  <vcpu placement='static' cpuset='1'>1</vcpu>
+  <vcpu placement='static'>2</vcpu>
   <cpu mode='host-passthrough'/>
 
   <os>
@@ -53,7 +53,7 @@
 
   <devices>
     <disk type='file' device='disk'>
-      <driver name='qemu' type='qcow2'/>
+      <driver name='qemu' type='qcow2' discard='unmap'/>
       <source file='/var/lib/libvirt/images/Whonix-Workstation.qcow2'/>
       <target dev='vda' bus='virtio'/>
     </disk>

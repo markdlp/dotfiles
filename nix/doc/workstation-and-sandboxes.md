@@ -27,33 +27,56 @@ Eclipse Capella and SCRAM run inside hardened **Bubblewrap (`bwrap`)** user-name
 
 ## 2. Declarative KVM / Libvirt & Whonix ([`aspects/virtualisation/libvirt.nix`](../aspects/virtualisation/libvirt.nix) & [`hosts/body/default.nix`](../hosts/body/default.nix))
 
-`body` uses **NixVirt** alongside QEMU/KVM, `swtpm` (TPM 2.0 emulation), `dnsmasq`, and `virt-manager` to define virtual networks and domains declaratively under `qemu:///system`.
+`body` uses **NixVirt** alongside unprivileged QEMU/KVM (`runAsRoot = false`), `virtiofsd`, `swtpm` (TPM 2.0 emulation), SPICE USB redirection, `dnsmasq`, and `virt-manager` to manage virtual networks, storage pools, and domains declaratively under `qemu:///system`, with graceful ACPI VM shutdowns on host poweroff (`onShutdown = "shutdown"`).
 
-### Declarative Networks & Domains
+### Declarative Networks, Storage Pools & Domains
 
 | Resource | Type | Boot State | Details |
 | :--- | :--- | :---: | :--- |
-| `Whonix-External` | Libvirt Network | Active | Defined via [`hosts/body/whonix/Whonix_external_network.xml`](../hosts/body/whonix/Whonix_external_network.xml) |
-| `Whonix-Internal` | Libvirt Network | Active | Isolated Tor-routed internal bridge ([`Whonix_internal_network.xml`](../hosts/body/whonix/Whonix_internal_network.xml)) |
-| `Whonix-Gateway` | VM Domain | Inactive | Tor gateway appliance ([`Whonix-Gateway.xml`](../hosts/body/whonix/Whonix-Gateway.xml)) |
-| `Whonix-Workstation` | VM Domain | Inactive | Isolated workstation routed through `Whonix-Gateway` ([`Whonix-Workstation.xml`](../hosts/body/whonix/Whonix-Workstation.xml)) |
-| `marksHat` | VM Domain | Inactive | NixVirt Linux template VM (4 GiB RAM, bridge `virbr1`, disk `/var/lib/libvirt/images/marksHat.qcow2`) |
+| `default` | Libvirt Network | Active | NAT bridge `virbr0` (`192.168.122.0/24`, DHCP + DNS) dedicated to non-Whonix VMs (`marksHat`) |
+| `Whonix-External` | Libvirt Network | Active | NAT bridge `virbr1` (`10.0.2.2/24`, no host DNS/DHCP) dedicated to `Whonix-Gateway` ([`Whonix_external_network.xml`](../hosts/body/whonix/Whonix_external_network.xml)) |
+| `Whonix-Internal` | Libvirt Network | Active | Isolated Tor-routed internal bridge `virbr2` ([`Whonix_internal_network.xml`](../hosts/body/whonix/Whonix_internal_network.xml)) |
+| `default` | Storage Pool | Active | Directory pool backed by `/var/lib/libvirt/images` |
+| `Whonix-Gateway` | VM Domain | Inactive | Tor gateway appliance (1 vCPU, 2 GB RAM, no virtual audio, `discard='unmap'`, [`Whonix-Gateway.xml`](../hosts/body/whonix/Whonix-Gateway.xml)) |
+| `Whonix-Workstation` | VM Domain | Inactive | Isolated Tor workstation (2 vCPUs, 4 GB RAM, output-only audio, `discard='unmap'`, [`Whonix-Workstation.xml`](../hosts/body/whonix/Whonix-Workstation.xml)) |
+| `marksHat` | VM Domain | Inactive | Kali Linux VM (4 vCPUs, 4 GiB RAM, `virbr0`, AMD iGPU SPICE GL `pci-0000:07:00.0`, VirtioFS `kali-share` RW & `kali-tools` RO) |
 
-### Common `virsh` Operations
+### Kali VirtioFS Shares & Guest Ergonomics (`marksHat`)
+
+Host directories are provisioned by `systemd.tmpfiles.rules` outside `$HOME` root (completely isolated from Whonix):
+
+- **`~/Workspaces/kali-share`** → mount tag `kali-share` (read-write exchange)
+- **`~/Workspaces/kali-tools`** → mount tag `kali-tools` (read-only tools & wordlists)
+
+Inside the Kali guest, enable lazy automounts in `/etc/fstab` and SPICE/QEMU guest agents:
+
+```bash
+sudo mkdir -p /mnt/share /mnt/tools
+sudo tee -a /etc/fstab <<'EOF'
+kali-share  /mnt/share  virtiofs  defaults,nofail,x-systemd.automount  0  0
+kali-tools  /mnt/tools  virtiofs  ro,defaults,nofail,x-systemd.automount  0  0
+EOF
+sudo systemctl daemon-reload && sudo mount -a
+sudo apt update && sudo apt install -y spice-vdagent qemu-guest-agent
+```
+
+### Common VM Operations & Zsh Helpers
+
+Defined in [`aspects/virtualisation/libvirt.nix`](../aspects/virtualisation/libvirt.nix):
 
 ```zsh
 # List all defined VMs and their states
-virsh -c qemu:///system list --all
+vm-list
 
-# Start Whonix (Gateway first, then Workstation)
-virsh -c qemu:///system start Whonix-Gateway
-virsh -c qemu:///system start Whonix-Workstation
+# Start / gracefully shut down Whonix (Gateway -> Workstation / reverse)
+whonix-up
+whonix-down
 
-# Gracefully shut down VMs
-virsh -c qemu:///system shutdown Whonix-Workstation
-virsh -c qemu:///system shutdown Whonix-Gateway
+# Start / gracefully shut down Kali (marksHat)
+kali-up
+kali-down
 
-# Launch GUI console manager
+# Launch GUI console manager (supports SPICE USB passthrough)
 virt-manager
 ```
 
