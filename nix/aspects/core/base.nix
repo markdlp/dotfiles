@@ -119,6 +119,7 @@
         git
         git-lfs
         gh
+        pkgsUnstable.jujutsu
         nixfmt
         sd
         tealdeer

@@ -62,6 +62,11 @@
             add-zle-hook-widget zle-line-init _zle_application_mode_start
             add-zle-hook-widget zle-line-finish _zle_application_mode_stop
           fi
+
+          # Jujutsu (jj) dynamic shell completions (loaded after oh-my-zsh compinit)
+          if command -v jj >/dev/null 2>&1 && (( ''${+functions[compdef]} )); then
+            source <(COMPLETE=zsh jj)
+          fi
         '';
 
         # Terminfo safety fallback & Kitty SSH pass-through (runs before oh-my-zsh)

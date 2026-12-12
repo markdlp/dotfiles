@@ -29,6 +29,7 @@
 				{ "PackageIdentifier" : "ImageMagick.Q16-HDRI" },
 				{ "PackageIdentifier" : "JanDeDobbeleer.OhMyPosh" },
 				{ "PackageIdentifier" : "JetBrains.Toolbox" },
+				{ "PackageIdentifier" : "jj-vcs.jj" },
 				{ "PackageIdentifier" : "JohannesMillan.superProductivity" },
 				{ "PackageIdentifier" : "LocalSend.LocalSend" },
 				{ "PackageIdentifier" : "Logitech.OptionsPlus" },

@@ -1,0 +1,12 @@
+"$schema" = "https://jj-vcs.github.io/jj/latest/config-schema.json"
+
+[user]
+name = "Markos Delaportas"
+email = "delaportas.markos@gmail.com"
+
+[ui]
+default-command = "log"
+editor = "code.cmd -w"
+
+[git]
+colocate = true

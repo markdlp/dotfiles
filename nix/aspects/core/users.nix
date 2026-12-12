@@ -50,9 +50,29 @@ in
         };
       };
 
-      # Expose NixOS-managed /etc/static/gitconfig inside FHS sandboxes (e.g. antigravity-ide-fhs)
+      # --- GLOBAL JUJUTSU (JJ) CONFIGURATION ---
+      environment.etc."jj/config.toml".text = ''
+        "$schema" = "https://jj-vcs.github.io/jj/latest/config-schema.json"
+
+        [user]
+        name = "Markos Delaportas"
+        email = "delaportas.markos@gmail.com"
+
+        [ui]
+        default-command = "log"
+        editor = "micro"
+        pager = "delta"
+        diff-formatter = ":git"
+
+        [git]
+        colocate = true
+      '';
+
+      # Expose NixOS-managed /etc/static/gitconfig and /etc/static/jj/config.toml
+      # inside FHS sandboxes (e.g. antigravity-ide-fhs)
       environment.sessionVariables = {
         GIT_CONFIG_SYSTEM = "/etc/static/gitconfig";
+        JJ_CONFIG = "/etc/static/jj/config.toml";
       };
     };
 }
