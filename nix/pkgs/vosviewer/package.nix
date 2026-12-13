@@ -14,7 +14,7 @@ let
 
   src = fetchurl {
     url = "https://www.vosviewer.com/downloads/VOSviewer_${version}_jar.zip";
-    hash = lib.fakeHash;
+    hash = "sha256-CyKnK8f7JUB49UnBpmLtnyXL84hORaTMERy3khGvcaA=";
   };
 
   desktopItem = makeDesktopItem {
