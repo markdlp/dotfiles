@@ -14,7 +14,7 @@ let
 
   src = fetchurl {
     url = "mirror://sourceforge/weka/weka-3-8/${version}/weka-3-8-6.zip";
-    hash = lib.fakeHash;
+    hash = "sha256-fldAUzHwHAfthNng/6B1SM3fcId+RRj80BbBF+jG6Gc=";
   };
 
   desktopItem = makeDesktopItem {
