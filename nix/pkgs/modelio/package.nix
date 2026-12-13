@@ -52,7 +52,14 @@ in
 stdenv.mkDerivation {
   inherit pname version src;
 
-  sourceRoot = ".";
+  unpackPhase = ''
+    runHook preUnpack
+    mkdir -p source
+    tar -xf "$src" -C source
+    runHook postUnpack
+  '';
+
+  sourceRoot = "source";
 
   nativeBuildInputs = [
     autoPatchelfHook
@@ -123,7 +130,8 @@ stdenv.mkDerivation {
     for candidate in \
       "$out/opt/modelio/modelio.sh" \
       "$out/opt/modelio/modelio-open-source" \
-      "$out/opt/modelio/modelio"; do
+      "$out/opt/modelio/modelio" \
+      "$out/opt/modelio/Modelio"; do
       if [ -f "$candidate" ]; then
         chmod +x "$candidate"
         bin_path="$candidate"
@@ -132,7 +140,18 @@ stdenv.mkDerivation {
     done
 
     if [ -z "$bin_path" ]; then
-      echo "Could not find modelio executable in $out/opt/modelio"
+      bin_path="$(find "$out/opt/modelio" -maxdepth 2 -type f -iname 'modelio*' \
+        ! -name '*.ini' ! -name '*.png' ! -name '*.xpm' ! -name '*.svg' \
+        ! -name '*.desktop' ! -name '*.xml' ! -name '*.jar' ! -name '*.txt' \
+        | head -n 1 || true)"
+      if [ -n "$bin_path" ] && [ -f "$bin_path" ]; then
+        chmod +x "$bin_path"
+      fi
+    fi
+
+    if [ -z "$bin_path" ] || [ ! -f "$bin_path" ]; then
+      echo "Could not find modelio executable in $out/opt/modelio; directory contents:"
+      ls -la "$out/opt/modelio"
       exit 1
     fi
 
