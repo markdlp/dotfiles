@@ -46,7 +46,7 @@ let
 
   src = fetchurl {
     url = "https://github.com/ModelioOpenSource/Modelio/releases/download/v${version}/Modelio-Open-Source-${version}_64_Linux.tgz";
-    hash = lib.fakeHash;
+    hash = "sha256-cOjHlwOUGkrkK6aZR4HmO7NHqpTgCAnQ+byrsndsqgQ=";
   };
 in
 stdenv.mkDerivation {
