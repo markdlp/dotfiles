@@ -15,6 +15,7 @@
       config.flake.modules.nixos.desktop-openspace
       config.flake.modules.nixos.desktop-mbse
       config.flake.modules.nixos.hardware-nvidia
+      config.flake.modules.nixos.hardware-storage
       config.flake.modules.nixos.virtualisation-docker
       config.flake.modules.nixos.virtualisation-libvirt
       config.flake.modules.nixos.dev-gnuradio

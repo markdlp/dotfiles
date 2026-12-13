@@ -59,12 +59,13 @@ flowchart LR
 | `core-users` | [`aspects/core/users.nix`](../aspects/core/users.nix) | ✔ | ✔ | ✔ | User `mark` (`wheel`, `networkmanager`), SSH `authorizedKeys`, global Git + LFS (`GIT_CONFIG_SYSTEM`) |
 | `core-zsh` | [`aspects/core/zsh.nix`](../aspects/core/zsh.nix) | ✔ | ✔ | ✔ | Zsh + Oh-My-Zsh, Oh-My-Posh (`catppuccin_mocha`), hardened ZLE bindings, smart `kitten ssh`, `rebuild-*-bg` aliases, Nerd Fonts |
 | `core-tmux` | [`aspects/core/tmux.nix`](../aspects/core/tmux.nix) | ✔ | ✔ | ✔ | Tmux (`Ctrl-Space`), Tokyo Night, `resurrect`/`continuum`, OSC 52 `yank`, `job-run`, `tmux-sessionizer`, `ssh-tmux` |
-| `desktop-gnome` | [`aspects/desktop/gnome.nix`](../aspects/desktop/gnome.nix) | ✔ | — | — | GDM + GNOME, PipeWire (X11 bell teardown fix), CUPS, `dash-to-panel`, `Papirus-Dark` via `dconf` |
+| `desktop-gnome` | [`aspects/desktop/gnome.nix`](../aspects/desktop/gnome.nix) | ✔ | — | — | GDM + GNOME, PipeWire (X11 bell teardown fix), CUPS, `dash-to-panel`, `Papirus-Dark`, click-to-mount media handling via `dconf` |
 | `desktop-apps` | [`aspects/desktop/apps.nix`](../aspects/desktop/apps.nix) | ✔ | — | — | Workstation GUI apps, Firefox PWA, JetBrains `nix-ld` libraries, Flathub service (`nelson`, `scilab`), Zotero Better BibTeX hook |
 | `desktop-kitty` | [`aspects/desktop/kitty.nix`](../aspects/desktop/kitty.nix) | ✔ | — | — | Kitty (`Ctrl+Shift`), Catppuccin Mocha, `kitty-scrollback-pager` (Neovim), `~/.config/kitty/ssh.conf` |
 | `desktop-openspace` | [`aspects/desktop/openspace.nix`](../aspects/desktop/openspace.nix) | ✔ | — | — | Custom-wrapped OpenSpace astronomy visualization engine |
 | `desktop-mbse` | [`aspects/desktop/mbse.nix`](../aspects/desktop/mbse.nix) | ✔ | — | — | Bubblewrap-sandboxed Eclipse Capella (`capella`, `capella-online`), `scram`, and `mbse-shell` |
 | `hardware-nvidia` | [`aspects/hardware/nvidia.nix`](../aspects/hardware/nvidia.nix) | ✔ | — | — | Proprietary NVIDIA driver, modesetting, fine-grained power management, PRIME offload (`PCI:1:0:0` / `PCI:7:0:0`) |
+| `hardware-storage` | [`aspects/hardware/storage.nix`](../aspects/hardware/storage.nix) | ✔ | — | — | Safe `ntfs-3g` (`udisks2` `mount_options.conf`) external drive defaults and pre-sleep (`sleep.target`) idle NTFS unmount hook |
 | `hardware-rpi` | [`aspects/hardware/raspberry-pi.nix`](../aspects/hardware/raspberry-pi.nix) | — | ✔ | — | RPi 4 firmware, `vc4-kms-v3d`, `arm_boost`, `wpa_supplicant` (`/root/wireless.env`), hardened `sshd` |
 | `virtualisation-docker` | [`aspects/virtualisation/docker.nix`](../aspects/virtualisation/docker.nix) | ✔ | ✔ | —* | Docker daemon with CDI enabled, `nftables`, auto-enables `nvidia-container-toolkit` when NVIDIA driver is active |
 | `virtualisation-libvirt` | [`aspects/virtualisation/libvirt.nix`](../aspects/virtualisation/libvirt.nix) | ✔ | — | — | `NixVirt`, QEMU/KVM, `swtpm`, `virt-manager`, `dnsmasq` |
@@ -89,6 +90,7 @@ flowchart LR
   - `services.resolved` provides local DNS caching and opportunistic DNS-over-TLS (`1.1.1.1#one.one.one.one`, `9.9.9.9#dns.quad9.net`) to prevent ISP router drops during parallel Nix fetches.
   - `MulticastDNS = false` is explicitly set in `resolved` so Avahi (`core-base`) owns `.local` discovery without port `5353` conflicts. Avahi ignores virtual bridges (`virbr*`, `docker*`).
 - **Fast Boot & Off-Device ARM Builds**: `NetworkManager-wait-online.enable = false`, `hardware.bluetooth.powerOnBoot = false`, `systemd-boot` capped at 5 generations, and `boot.binfmt.emulatedSystems = [ "aarch64-linux" ]` for compiling `waist` closures locally.
+- **Safe Dual-Boot NTFS Storage (`hardware-storage`)**: Prioritizes `ntfs-3g` (`ntfs_drivers=ntfs,ntfs3`) in `/etc/udisks2/mount_options.conf` with user ownership (`uid=$UID,gid=$GID`), `dmask=0022,fmask=0133`, `windows_names`, `hide_hid_files`, and `hide_dot_files` — strictly without `force` or `remove_hiberfile`. Paired with GNOME click-to-mount (`automount = false`) and `ntfs-pre-sleep-unmount.service`, which syncs and cleanly unmounts idle `/run/media/*` NTFS mounts before `sleep.target` (`mem_sleep_default=deep`).
 
 ### `waist` — Headless Raspberry Pi 4 ([`hosts/waist/default.nix`](../hosts/waist/default.nix))
 

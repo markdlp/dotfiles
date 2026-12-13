@@ -44,6 +44,10 @@
             "org/gnome/desktop/interface" = {
               icon-theme = "Papirus-Dark";
             };
+            "org/gnome/desktop/media-handling" = {
+              automount = false;
+              automount-open = false;
+            };
             "org/gnome/shell" = {
               disable-user-extensions = false;
               enabled-extensions = [ "dash-to-panel@jderose9.github.com" ];

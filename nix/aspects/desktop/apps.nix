@@ -231,7 +231,6 @@
         # Utility & Development Tools
         handy
         bruno
-        popsicle
         caligula
         rpi-imager
         angryipscanner
