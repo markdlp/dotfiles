@@ -13,6 +13,7 @@
       config.flake.modules.nixos.hardware-rpi
       config.flake.modules.nixos.virtualisation-docker
       config.flake.modules.nixos.services-ntfy
+      config.flake.modules.nixos.services-geoserver
 
       # Host-specific settings
       (

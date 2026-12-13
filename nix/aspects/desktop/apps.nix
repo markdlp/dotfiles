@@ -18,6 +18,8 @@
       openrocket = pkgs.callPackage ../../pkgs/openrocket/package.nix { };
       handy = pkgs.callPackage ../../pkgs/handy/package.nix { };
       twine = pkgs.callPackage ../../pkgs/twine/package.nix { };
+      vosviewer = pkgs.callPackage ../../pkgs/vosviewer/package.nix { };
+      weka = pkgs.callPackage ../../pkgs/weka/package.nix { };
     in
     {
       # --- FIREFOX WITH PWA SUPPORT ---
@@ -157,10 +159,12 @@
         vscode
         neovim
 
-        # Web & Internet
+        # Web, Internet & Communications
         firefoxpwa
         thunderbird
         transmission_4-gtk
+        signal-desktop
+        jami
 
         # Productivity, Office & Knowledge
         obsidian
@@ -173,10 +177,21 @@
         hunspellDicts.el-gr
         hunspellDicts.en-gb-large
 
-        # Science & Engineering
+        # Science, GIS & Engineering
         freecad
         kicad
         openrocket
+        vosviewer
+        weka
+        josm
+        minizinc
+        minizinc-ide
+        gecode
+        chuffed
+        praat
+        logisim-evolution
+        stellarium
+        sweethome3d.application
         elan
         (pkgs.writeShellScriptBin "nelson" ''
           exec flatpak run io.github.nelson_lang.Nelson "$@"
@@ -185,7 +200,7 @@
           exec flatpak run org.scilab.Scilab "$@"
         '')
 
-        # Creative, Media & Production
+        # Creative, Media, Optimization & Simulation
         (wrapOBS {
           plugins = with obs-studio-plugins; [
             obs-vkcapture
@@ -194,6 +209,12 @@
         })
         darktable
         handbrake
+        curtail
+        oxipng
+        jpegoptim
+        pdfcpu
+        exiftool
+        helio-workstation
         musescore
         audacity
         ffmpeg
@@ -202,12 +223,16 @@
         spotify
         vlc
         stremio-linux-shell
+        flightgear
 
         # Security & Password Management
         bitwarden-desktop
 
         # Utility & Development Tools
         handy
+        bruno
+        popsicle
+        caligula
         rpi-imager
         angryipscanner
         ciscoPacketTracer9

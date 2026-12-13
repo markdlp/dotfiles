@@ -5,6 +5,7 @@
     { pkgs, ... }:
     let
       capellaPkg = pkgs.callPackage ../../pkgs/capella/package.nix { };
+      modelioPkg = pkgs.callPackage ../../pkgs/modelio/package.nix { };
       scramPkg = pkgs.callPackage ../../pkgs/scram/package.nix { };
 
       workspaceExpr = "$HOME/Workspaces/mbse";
@@ -21,7 +22,7 @@
           SANDBOX_HOME="$WORKSPACE/.sandbox-home"
           PROJECTS_DIR="$WORKSPACE/projects"
 
-          mkdir -p "$SANDBOX_HOME/.config" "$SANDBOX_HOME/.local/share" "$PROJECTS_DIR"
+          mkdir -p "$SANDBOX_HOME/.config" "$SANDBOX_HOME/.local/share" "$PROJECTS_DIR/modelio"
 
           BWRAP_ARGS=(
             --die-with-parent
@@ -51,7 +52,7 @@
             --setenv XDG_CACHE_HOME "$HOME/.cache"
             --setenv GDK_BACKEND "x11"
             --setenv WEBKIT_DISABLE_DMABUF_RENDERER "1"
-            --setenv PATH "${pkgs.lib.makeBinPath [ capellaPkg scramPkg pkgs.graphviz pkgs.git pkgs.coreutils pkgs.bashInteractive ]}"
+            --setenv PATH "${pkgs.lib.makeBinPath [ capellaPkg modelioPkg scramPkg pkgs.graphviz pkgs.git pkgs.coreutils pkgs.bashInteractive ]}"
           )
 
           ${if allowNetwork then ''
@@ -94,6 +95,18 @@
         execCmd = ''${capellaPkg}/bin/capella -data "$PROJECTS_DIR" "$@"'';
       };
 
+      modelioOffline = mkSandbox {
+        name = "modelio";
+        allowNetwork = false;
+        execCmd = ''${modelioPkg}/bin/modelio -workspace "$PROJECTS_DIR/modelio" "$@"'';
+      };
+
+      modelioOnline = mkSandbox {
+        name = "modelio-online";
+        allowNetwork = true;
+        execCmd = ''${modelioPkg}/bin/modelio -workspace "$PROJECTS_DIR/modelio" "$@"'';
+      };
+
       scramSandboxed = mkSandbox {
         name = "scram";
         allowNetwork = false;
@@ -116,14 +129,28 @@
         categories = [ "Development" "Engineering" ];
         terminal = false;
       };
+
+      modelioDesktop = pkgs.makeDesktopItem {
+        name = "modelio";
+        exec = "modelio";
+        icon = "modelio";
+        comment = "Modelio UML/BPMN/SysML (Sandboxed & Offline)";
+        desktopName = "Modelio (Sandboxed)";
+        genericName = "Modeling Environment";
+        categories = [ "Development" "Engineering" ];
+        terminal = false;
+      };
     in
     {
       environment.systemPackages = [
         capellaOffline
         capellaOnline
+        modelioOffline
+        modelioOnline
         scramSandboxed
         mbseShell
         capellaDesktop
+        modelioDesktop
       ];
     };
 }
