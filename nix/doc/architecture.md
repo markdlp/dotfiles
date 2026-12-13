@@ -68,6 +68,7 @@ flowchart LR
 | `hardware-rpi` | [`aspects/hardware/raspberry-pi.nix`](../aspects/hardware/raspberry-pi.nix) | — | ✔ | — | RPi 4 firmware, `vc4-kms-v3d`, `arm_boost`, `wpa_supplicant` (`/root/wireless.env`), hardened `sshd` |
 | `virtualisation-docker` | [`aspects/virtualisation/docker.nix`](../aspects/virtualisation/docker.nix) | ✔ | ✔ | —* | Docker daemon with CDI enabled, `nftables`, auto-enables `nvidia-container-toolkit` when NVIDIA driver is active |
 | `virtualisation-libvirt` | [`aspects/virtualisation/libvirt.nix`](../aspects/virtualisation/libvirt.nix) | ✔ | — | — | `NixVirt`, QEMU/KVM, `swtpm`, `virt-manager`, `dnsmasq` |
+| `services-ntfy` | [`aspects/services/ntfy.nix`](../aspects/services/ntfy.nix) | — | ✔ | — | LAN `ntfy-sh` push notification server (`http://waist.local:2586`), open `read-write` topics, batched SQLite cache & 512 MB attachment cap |
 | `dev-antigravity` | [`aspects/dev/antigravity.nix`](../aspects/dev/antigravity.nix) | ✔ | — | ✔ | `antigravity-cli` (`agy`), `antigravity-hub`, `antigravity-ide-fhs`, Numtide binary cache |
 | `dev-c` | [`aspects/dev/c.nix`](../aspects/dev/c.nix) | ✔ | — | ✔ | `gnumake`, `clang-tools`, `universal-ctags`, `bear`, `gdb` |
 | `dev-devenv` | [`aspects/dev/devenv.nix`](../aspects/dev/devenv.nix) | ✔ | — | — | `devenv`, `cachix`, `direnv` + `nix-direnv`, Devenv Cachix binary cache |
@@ -94,6 +95,7 @@ flowchart LR
 - **Out-of-Store Wi-Fi Credentials**: [`aspects/hardware/raspberry-pi.nix`](../aspects/hardware/raspberry-pi.nix) configures `networking.wireless` on `wlan0` with `secretsFile = "/root/wireless.env"` and `pskRaw = "ext:WIFI_PSK"`. The PSK remains root-readable (`0600`) on the Pi and never enters world-readable `/nix/store` derivations.
 - **Cross-Build Check Bypass**: `system.checks = lib.mkForce [ ]` disables build-time local execution checks that otherwise fail with architecture mismatch errors when building `aarch64-linux` derivations via QEMU `binfmt` on `x86_64-linux` hosts.
 - **Hardened OpenSSH Server**: Root SSH login and password authentication are disabled; access is strictly via the Ed25519 keys in `core-users`.
+- **LAN Push Notification Server (`ntfy-sh`)**: [`aspects/services/ntfy.nix`](../aspects/services/ntfy.nix) runs `services.ntfy-sh` directly on `:2586` (`http://waist.local:2586`, TCP `2586` opened in firewall) so it coexists cleanly with Docker container ports while batching SQLite cache writes (`48h` retention) and capping attachments (`512M`) to protect the SD card.
 
 ### `wsl` — NixOS on WSL2 ([`hosts/wsl/default.nix`](../hosts/wsl/default.nix) & [`aspects/wsl/default.nix`](../aspects/wsl/default.nix))
 

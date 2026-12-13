@@ -6,7 +6,7 @@ Declarative multi-machine configurations for **NixOS** (`body`, `waist`, `wsl`) 
 
 - [`nix/`](nix/) — Declarative NixOS flake organized via the **Dendritic Pattern** (`flake-parts` + `import-tree`):
   - `body` — Dual-boot desktop workstation (`x86_64-linux`, `nixos-26.05`, GNOME, NVIDIA PRIME, KVM/Whonix)
-  - `waist` — Headless Raspberry Pi 4 (`aarch64-linux`, `nixpkgs-unstable`, Docker)
+  - `waist` — Headless Raspberry Pi 4 (`aarch64-linux`, `nixpkgs-unstable`, Docker, `ntfy-sh`)
   - `wsl` — Native NixOS on WSL2 (`x86_64-linux`, `nixpkgs-unstable`, Docker Desktop & `aarch64` cross-builder)
 - [`windows/`](windows/) — Declarative Windows configuration and package manifests managed via [chezmoi](https://www.chezmoi.io/) (`.chezmoiroot`). See [`windows/README.md`](windows/README.md) for the `uv`-only Python workflow and maintenance guide.
 - [`scripts/`](scripts/) — Zsh utilities for SSH key restoration, NixOS/GNOME housekeeping, launcher hygiene, and dual-boot sync.

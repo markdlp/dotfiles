@@ -12,6 +12,7 @@
       config.flake.modules.nixos.core-common
       config.flake.modules.nixos.hardware-rpi
       config.flake.modules.nixos.virtualisation-docker
+      config.flake.modules.nixos.services-ntfy
 
       # Host-specific settings
       (
