@@ -65,6 +65,166 @@ secretspec get -f ~/dotfiles/secretspec.toml SSH_KEY_WAIST | ssh-add -
 
 ---
 
+## Version Control (Jujutsu / `jj`)
+
+`~/dotfiles` is a **colocated** Jujutsu + Git repository (`origin` = `git@github.com:markdlp/dotfiles.git`, default bookmark `master`). `jujutsu` (`pkgsUnstable.jujutsu`) and dynamic Zsh completions (`COMPLETE=zsh jj`) are configured in [`nix/aspects/core/base.nix`](nix/aspects/core/base.nix) and [`nix/aspects/core/zsh.nix`](nix/aspects/core/zsh.nix), so you can use `jj` exclusively for all daily repository operations without touching `git`.
+
+> [!IMPORTANT]
+> - **No staging area (`git add`) or stash (`git stash`)**: Your working copy is always a live commit (`@`), automatically snapshotted on every `jj` command. To set work aside cleanly, just start a new change (`jj new master@origin`) and switch back later (`jj edit <change-id>`).
+> - **Nix Flake auto-tracking**: Creating a new `.nix` file and running any `jj` command (for example `jj status`) automatically syncs the colocated Git index so `nixos-rebuild` sees the new file immediately without `git add` (`.gitignore` rules are still respected).
+> - **Bookmarks do not auto-advance**: Unlike Git branches, bookmarks (`master`) stay on their commit after `jj commit` or `jj new`. Advance `master` explicitly (`jj bookmark set master -r @-`) before pushing.
+
+### 1. Standard Change Cycle (Edit → Commit → Push to `master`)
+
+```zsh
+# 1. Sync remote state and start a fresh working-copy change (@) on top of origin/master
+jj git fetch
+jj new master@origin
+
+# 2. Edit files (or create new .nix modules), then inspect & auto-snapshot for Nix flakes
+jj status
+jj diff
+jj log
+
+# 3. (Optional) Verify the NixOS configuration builds before committing
+nixos-rebuild build --flake ~/dotfiles/nix\#body
+
+# 4. Finalize the current change (@) with a message and advance to a new empty @
+jj commit -m "feat(desktop): enable new tool"
+# Alternative (describe-first): `jj describe -m "wip: ..."` while editing, then `jj new` when done
+
+# 5. Move the `master` bookmark to the finished commit (@-) and push to origin
+jj bookmark set master -r @-
+# (If moving a bookmark backwards or onto a divergent branch, add `-B` / `--allow-backwards`)
+jj git push --bookmark master
+```
+
+If you prefer zero-disk GitHub SSH keys via **Bitwarden + SecretSpec** instead of an on-disk `~/.ssh/` key:
+
+```zsh
+export BW_SESSION=$(bw unlock --raw)
+secretspec run -f ~/dotfiles/secretspec.toml -S github -- jj git fetch
+secretspec run -f ~/dotfiles/secretspec.toml -S github -- jj git push --bookmark master
+```
+
+### 2. Feature Bookmarks, Syncing & Rebasing
+
+```zsh
+# Start a feature stack from latest upstream master
+jj git fetch
+jj new master@origin
+# Make one or more commits along the way...
+jj commit -m "feat(nix): first step"
+jj commit -m "feat(nix): second step"
+
+# Create a new bookmark on the latest finished commit (@-), track it, and push
+jj bookmark create feat/my-feature -r @-
+jj bookmark track feat/my-feature --remote origin
+jj git push --bookmark feat/my-feature
+
+# Quick alternative: auto-generate a `push-<change-id>` bookmark for a PR and push immediately
+jj git push --change @-
+
+# Sync & rebase your in-progress work onto updated master@origin (preserves descendants)
+jj git fetch
+jj rebase -o master@origin
+# Or move a specific commit (and all its descendants) onto another target:
+jj rebase -s <rev> -o <dest>
+
+# Update an already-pushed feature bookmark after more commits or rebases, then push again
+jj bookmark set feat/my-feature -r @-
+jj git push --bookmark feat/my-feature
+
+# Clean up a merged bookmark locally and delete it on origin
+jj bookmark delete feat/my-feature
+jj git push --bookmark feat/my-feature
+
+# Check out and work on a remote bookmark created on another machine
+jj git fetch
+jj bookmark track <branch> --remote origin
+jj new <branch>
+```
+
+> [!TIP]
+> To avoid running `jj bookmark track <name> --remote origin` for every new bookmark, add `[remotes.origin]` with `auto-track-bookmarks = "glob:*"` to `~/.config/jj/config.toml`.
+
+### 3. Editing History, Conflicts & Undoing Mistakes
+
+```zsh
+# Edit commit descriptions (reword @ or any mutable commit)
+jj describe -m "refactor(zsh): clean up aliases"
+jj describe -r <rev> -m "fix(tmux): updated description"
+
+# Squash changes from @ into its parent @- (or interactively with -i)
+jj squash
+jj squash -i
+jj squash --from <src-rev> --into <dst-rev>
+
+# Interactively split @ (or any revision) into two sequential commits
+jj split
+jj split -r <rev>
+
+# Jump directly into an older commit to amend it (descendants rebase automatically), then resume
+jj edit <rev>
+jj new
+
+# Discard uncommitted changes or restore specific paths from parent/another revision
+jj restore <path>
+jj restore
+jj restore --from <rev> <path>
+
+# Drop a commit (or clear @) cleanly
+jj abandon
+jj abandon <rev>
+
+# Inspect and resolve conflicts (conflicts are stored inside commits and never block rebases/switches)
+jj resolve
+jj log -r 'conflicts()'
+
+# Time-machine undo: reverse the last jj operation, or inspect & restore any past repo state
+jj undo
+jj op log
+jj op restore <op-id>
+```
+
+### 4. Starting & Managing Other Repositories
+
+```zsh
+# Clone an existing Git repo with colocated jj + git metadata
+jj git clone --colocate git@github.com:markdlp/<repo>.git
+
+# Convert an existing Git repository (or initialize a new one) to colocated jj
+jj git init --colocate
+
+# Stop tracking a previously committed file after adding it to .gitignore
+jj file untrack <path>
+
+# Inspect all bookmarks, full revision graph, or a specific commit
+jj bookmark list
+jj log -r 'all()'
+jj show <rev>
+```
+
+### 5. Git → `jj` Quick Reference
+
+| Git Command | Jujutsu (`jj`) Equivalent | Notes |
+| :--- | :--- | :--- |
+| `git status` | `jj status` *(or `jj st`)* | Also snapshots working copy & syncs new files for Nix flakes |
+| `git diff` | `jj diff` | Pass `-r <rev>` to diff any historical commit |
+| `git log --oneline --graph` | `jj log` | Pass `-r 'all()'` to include all tracked bookmarks/heads |
+| `git add <file>` | *(not needed)* | Auto-snapshotted; `.gitignore` is respected automatically |
+| `git commit -m "..."` | `jj commit -m "..."` | Finalizes `@` and creates a fresh empty `@` on top |
+| `git commit --amend` | `jj squash` | Moves changes from `@` into `@-` (or `jj edit <rev>` to edit directly) |
+| `git stash` / `git stash pop` | `jj new master@origin` / `jj edit <id>` | Work is already safely stored in its own commit |
+| `git switch -c <branch>` | `jj new <base>` + `jj bookmark create <name> -r @-` | Or create the bookmark anytime before pushing |
+| `git pull --rebase` | `jj git fetch && jj rebase -o master@origin` | Or `jj new master@origin` when `@` is empty |
+| `git push` | `jj bookmark set master -r @- && jj git push --bookmark master` | For new bookmarks, run `jj bookmark track <name> --remote origin` first |
+| `git checkout -- <file>` | `jj restore <file>` | Use `jj restore` to discard all changes in `@` |
+| `git rebase -i` | `jj split`, `jj squash`, `jj edit <rev>`, `jj rebase -s <rev> -o <dest>` | Composable history edits without an interactive todo script |
+| `git reflog` / `git reset` | `jj op log` / `jj undo` / `jj op restore <op-id>` | Reverts any `jj` operation atomically |
+
+---
+
 ## Deployment & Rebuilding (`nixos-rebuild`)
 
 > [!IMPORTANT]
@@ -181,7 +341,8 @@ Configured across all NixOS hosts in [`nix/aspects/core/base.nix`](nix/aspects/c
 | `ouch` | `ouch` | Unified archive compression/decompression (`ouch decompress file.tar.zst`) |
 | `sd` | `sd` | Intuitive find-and-replace CLI (`sed` alternative) |
 | `tldr <cmd>` | `tealdeer` | Community-driven practical command examples |
-| `delta` | `delta` | Syntax-highlighted pager for `git diff` / `git show` |
+| `jj` | `jujutsu` *(in `base.nix`)* | Git-compatible VCS replacing daily `git` commands (Zsh completions in `zsh.nix`) |
+| `delta` | `delta` | Syntax-highlighted pager for `jj diff` / `git diff` / `git show` |
 
 ---
 
