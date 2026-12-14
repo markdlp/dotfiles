@@ -161,7 +161,19 @@
 
         # Web, Internet & Communications
         firefoxpwa
-        thunderbird
+  
+        (thunderbird.override {
+          extraPolicies = {
+            ExtensionSettings = {
+              "sendlater3@kamens.us" = {
+                # "normal_installed" lets you disable/remove it in UI; "force_installed" locks it on
+                installation_mode = "normal_installed";
+                install_url = "https://addons.thunderbird.net/thunderbird/downloads/latest/send-later-3/addon-send_later_3-latest.xpi";
+              };
+            };
+          };
+        })
+
         transmission_4-gtk
         signal-desktop
         jami

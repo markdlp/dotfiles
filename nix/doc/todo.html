@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dotfiles &amp; NixOS TODO</title>
+  <style>
+    :root {
+      --base: #1e1e2e;
+      --mantle: #181825;
+      --surface0: #313244;
+      --surface1: #45475a;
+      --text: #cdd6f4;
+      --subtext: #a6adc8;
+      --mauve: #cba6f7;
+      --blue: #89b4fa;
+      --green: #a6e3a1;
+      --yellow: #f9e2af;
+      --peach: #fab387;
+      --red: #f38ba8;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 2.5rem 1.25rem;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--base);
+      color: var(--text);
+      line-height: 1.65;
+    }
+
+    main {
+      max-width: 900px;
+      margin: 0 auto;
+    }
+
+    header {
+      margin-bottom: 2rem;
+      padding-bottom: 1.25rem;
+      border-bottom: 1px solid var(--surface1);
+    }
+
+    h1 {
+      margin: 0 0 0.4rem;
+      font-size: 2rem;
+      color: var(--mauve);
+    }
+
+    .subtitle {
+      margin: 0;
+      color: var(--subtext);
+      font-size: 0.95rem;
+    }
+
+    section.card {
+      background: var(--surface0);
+      border: 1px solid var(--surface1);
+      border-radius: 12px;
+      padding: 1.5rem 1.75rem;
+      margin-bottom: 1.75rem;
+    }
+
+    .card-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+    }
+
+    h2 {
+      margin: 0;
+      font-size: 1.35rem;
+      color: var(--blue);
+    }
+
+    h3 {
+      margin: 1.35rem 0 0.5rem;
+      font-size: 1.05rem;
+      color: var(--peach);
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 0.2rem 0.65rem;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+
+    .badge-postponed {
+      background: rgba(249, 226, 175, 0.16);
+      color: var(--yellow);
+      border: 1px solid rgba(249, 226, 175, 0.4);
+    }
+
+    .badge-active {
+      background: rgba(166, 227, 161, 0.16);
+      color: var(--green);
+      border: 1px solid rgba(166, 227, 161, 0.4);
+    }
+
+    p {
+      margin: 0.5rem 0 0.9rem;
+    }
+
+    ul.checklist {
+      list-style: none;
+      padding-left: 0;
+      margin: 0.75rem 0;
+    }
+
+    ul.checklist li {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.65rem;
+      margin-bottom: 0.55rem;
+    }
+
+    ul.checklist input[type="checkbox"] {
+      margin-top: 0.3rem;
+      accent-color: var(--mauve);
+      width: 1rem;
+      height: 1rem;
+      flex-shrink: 0;
+    }
+
+    code {
+      font-family: "FiraCode Nerd Font Mono", "MesloLGS Nerd Font Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.88em;
+      background: var(--mantle);
+      color: var(--green);
+      padding: 0.12rem 0.38rem;
+      border-radius: 5px;
+    }
+
+    pre {
+      margin: 0.75rem 0 0.25rem;
+      padding: 1rem 1.15rem;
+      background: var(--mantle);
+      border: 1px solid var(--surface1);
+      border-radius: 8px;
+      overflow-x: auto;
+      font-family: "FiraCode Nerd Font Mono", "MesloLGS Nerd Font Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.86rem;
+      line-height: 1.5;
+      color: var(--text);
+    }
+
+    .callout {
+      margin: 1rem 0;
+      padding: 0.85rem 1rem;
+      border-left: 4px solid var(--red);
+      background: rgba(243, 139, 168, 0.08);
+      border-radius: 0 8px 8px 0;
+    }
+
+    .callout strong {
+      color: var(--red);
+    }
+  </style>
+</head>
+
+<body>
+  <main>
+    <header>
+      <h1>Dotfiles &amp; NixOS TODO</h1>
+      <p class="subtitle">Tracked implementation notes for <code>body</code>, <code>wsl</code>, and <code>waist</code>
+      </p>
+    </header>
+
+    <section class="card">
+      <div class="card-header">
+        <h2>Wayland Compositor Migration &amp; Clipboard History (<code>body</code>)</h2>
+        <span class="badge badge-postponed">Postponed — Waiting for Post-GNOME Compositor</span>
+      </div>
+
+      <p>
+        <strong>Why postponed:</strong> GNOME (Mutter) does not expose the <code>wlr-data-control</code> Wayland
+        protocol,
+        so compositor-agnostic background clipboard daemons (<code>cliphist</code>, <code>wl-paste --watch</code>)
+        cannot
+        run cleanly under <code>nix/aspects/desktop/gnome.nix</code>. Rather than investing in a temporary GNOME Shell
+        extension, set this up permanently once <code>body</code> moves to <strong>Hyprland</strong>,
+        <strong>Niri</strong>,
+        or <strong>Sway</strong>.
+      </p>
+
+      <h3>Target Stack</h3>
+      <ul class="checklist">
+        <li><input type="checkbox"> <span>Replace <code>desktop-gnome</code> in <code>nix/hosts/body/default.nix</code>
+            with your chosen Wayland compositor aspect.</span></li>
+        <li><input type="checkbox"> <span>Install <code>pkgs.wl-clipboard</code>, <code>pkgs.cliphist</code>, and a
+            Wayland picker/launcher (<code>fuzzel</code>, <code>walker</code>, or <code>rofi-wayland</code>).</span>
+        </li>
+        <li><input type="checkbox"> <span>Bind a shortcut (e.g. <code>Super+V</code>) to
+            <code>cliphist list | fuzzel --dmenu | cliphist decode | wl-copy</code>.</span></li>
+      </ul>
+
+      <div class="callout">
+        <strong>Security Checklist (Bitwarden &amp; SecretSpec):</strong>
+        <ul>
+          <li>Store the <code>cliphist</code> database in RAM-backed <code>tmpfs</code> (e.g.
+            <code>/run/user/$UID/cliphist.db</code> via <code>-db-path</code>) so copied history wipes on reboot and
+            never touches disk.</li>
+          <li>Filter password-manager copies by checking for the <code>x-kde-passwordManagerHint</code> MIME type inside
+            the <code>wl-paste --watch</code> hook so Bitwarden / SecretSpec secrets are never recorded.</li>
+        </ul>
+      </div>
+
+      <h3>Ready-to-Paste Nix Snippet (Future Compositor Aspect)</h3>
+      <pre>
+        <code>environment.systemPackages = with pkgs; [
+          wl-clipboard
+          cliphist
+          fuzzel
+        ];
+
+        systemd.user.services.cliphist = {
+          description = "Wayland clipboard history watcher (RAM-backed)";
+          wantedBy = [ "graphical-session.target" ];
+          partOf = [ "graphical-session.target" ];
+          path = with pkgs; [ wl-clipboard cliphist coreutils gnugrep ];
+          script = ''
+            DB="''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/cliphist.db"
+            exec wl-paste --watch sh -c '
+              if wl-paste --list-types 2&gt;/dev/null | grep -qx "x-kde-passwordManagerHint"; then
+                exit 0
+              fi
+              exec cliphist -db-path "'"$DB"'" store
+            '
+          '';
+        };</code>
+      </pre>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h2>Terminal Mail (<code>aerc</code>) + <code>waist</code> Mail Queue First-Time Setup</h2>
+        <span class="badge badge-active">Implemented — Needs 1-Time Provisioning</span>
+      </div>
+
+      <p>
+        Implemented in <code>nix/aspects/core/mail.nix</code> (<code>body</code> &amp; <code>wsl</code>) and
+        <code>nix/aspects/services/mail-queue.nix</code> (<code>waist</code>). Complete these steps once after
+        rebuilding:
+      </p>
+
+      <ul class="checklist">
+        <li><input type="checkbox"> <span>Generate a 16-character Google App Password in your Google Account security
+            settings (2FA required).</span></li>
+        <li><input type="checkbox"> <span>Save it in Bitwarden under item <code>Gmail</code> with custom field
+            <code>app_password</code> (matching <code>secretspec.toml</code> scope <code>mail</code>).</span></li>
+        <li><input type="checkbox"> <span>Rebuild <code>waist</code>, <code>body</code>, and <code>wsl</code> via
+            <code>nixos-rebuild switch</code>.</span></li>
+        <li><input type="checkbox"> <span>Provision <code>waist</code> unattended SMTP credentials once:
+            <code>export BW_SESSION=$(bw unlock --raw) &amp;&amp; mail-later provision</code>.</span></li>
+        <li><input type="checkbox"> <span>On <code>body</code>, optionally cache the password in GNOME Keyring so
+            <code>aerc</code> opens without unlocking Bitwarden: <code>aerc-store-cred</code>.</span></li>
+        <li><input type="checkbox"> <span>Subscribe to the <code>mail-queue</code> topic on
+            <code>http://waist.local:2586</code> in your ntfy app for delivery alerts.</span></li>
+      </ul>
+    </section>
+  </main>
+</body>
+
+</html>

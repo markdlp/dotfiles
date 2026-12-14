@@ -9,6 +9,7 @@
 
       # Core Aspects
       config.flake.modules.nixos.core-common
+      config.flake.modules.nixos.core-mail
       config.flake.modules.nixos.desktop-gnome
       config.flake.modules.nixos.desktop-apps
       config.flake.modules.nixos.desktop-kitty

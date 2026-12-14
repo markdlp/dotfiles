@@ -7,6 +7,7 @@
     modules = [
       # Core Aspects
       config.flake.modules.nixos.core-common
+      config.flake.modules.nixos.core-mail
       config.flake.modules.nixos.wsl
       config.flake.modules.nixos.dev-gnuradio
       config.flake.modules.nixos.dev-java

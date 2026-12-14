@@ -13,6 +13,7 @@
       config.flake.modules.nixos.core-common
       config.flake.modules.nixos.hardware-rpi
       config.flake.modules.nixos.services-ntfy
+      config.flake.modules.nixos.services-mail-queue
       config.flake.modules.nixos.services-postgresql
       config.flake.modules.nixos.services-openbooks
       config.flake.modules.nixos.services-mealie
