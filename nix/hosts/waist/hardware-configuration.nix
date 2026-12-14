@@ -18,4 +18,15 @@
     fsType = "ext4";
     options = [ "noatime" ];
   };
+
+  # External USB Data Drive
+  fileSystems."/mnt/data" = {
+    device = "/dev/disk/by-label/WAIST_DATA";
+    fsType = "ext4";
+    options = [
+      "nofail"
+      "noatime"
+      "x-systemd.device-timeout=10s"
+    ];
+  };
 }

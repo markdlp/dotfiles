@@ -6,13 +6,19 @@
     specialArgs = { inherit inputs; };
     modules = [
       inputs.nixos-hardware.nixosModules.raspberry-pi-4
+      inputs.sops-nix.nixosModules.sops
       ./hardware-configuration.nix
 
       # Core Aspects
       config.flake.modules.nixos.core-common
       config.flake.modules.nixos.hardware-rpi
-      config.flake.modules.nixos.virtualisation-docker
       config.flake.modules.nixos.services-ntfy
+      config.flake.modules.nixos.services-postgresql
+      config.flake.modules.nixos.services-openbooks
+      config.flake.modules.nixos.services-mealie
+      config.flake.modules.nixos.services-stirling-pdf
+      config.flake.modules.nixos.services-linkwarden
+      config.flake.modules.nixos.services-actual
 
       # Host-specific settings
       (
@@ -20,6 +26,11 @@
         {
           networking.hostName = "waist";
           system.stateVersion = "25.11";
+
+          sops = {
+            defaultSopsFile = ./secrets.yaml;
+            age.sshKeyPaths = [ "/etc/ssh/ssh_host_ed25519_key" ];
+          };
 
           environment.systemPackages = with pkgs; [
             mpv

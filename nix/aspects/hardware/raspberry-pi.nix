@@ -37,6 +37,18 @@
         };
       };
 
+      # --- SWAP & SD CARD WEAR PROTECTION ---
+      zramSwap = {
+        enable = true;
+        algorithm = "zstd";
+        memoryPercent = 50;
+      };
+
+      services.journald.settings.Journal = {
+        SystemMaxUse = "100M";
+        RuntimeMaxUse = "50M";
+      };
+
       # Headless management utilities (core-tmux provides tmux & session management)
       environment.systemPackages = with pkgs; [ ];
     };

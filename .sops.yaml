@@ -1,0 +1,10 @@
+keys:
+  - &body age1skucttla7zp5ap08h8ryznuakyehuyds23m2jk2zwue32p9gusgsyjselr
+  - &waist age1kuhx3ss07anc0xv0syr22tp9hrzxahl4vkd0lcgk7u6gv27hyqjsnw97js
+
+creation_rules:
+  - path_regex: nix/hosts/waist/secrets\.yaml$
+    key_groups:
+      - age:
+          - *body
+          - *waist
