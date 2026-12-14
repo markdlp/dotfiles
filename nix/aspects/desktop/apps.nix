@@ -183,6 +183,7 @@
         openrocket
         vosviewer
         weka
+        qgis-ltr
         josm
         minizinc
         minizinc-ide
