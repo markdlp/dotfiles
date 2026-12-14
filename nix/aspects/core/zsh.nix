@@ -117,6 +117,9 @@
 
           # Detached background rebuilds & session helpers
           rebuild-waist-bg = "job-run -s rebuild-waist 'nixos-rebuild switch --flake ~/dotfiles/nix#waist --target-host waist.local --sudo'";
+          
+          rebuild-waist-40c3-bg = "job-run -s rebuild-waist-40c3 'nixos-rebuild switch --flake ~/Documents/40c3_attempt#waist --override-input dotfiles path:/home/mark/dotfiles/nix --target-host waist.local --sudo'";
+          
           rebuild-body-bg = "job-run -s rebuild-body 'nixos-rebuild switch --flake ~/dotfiles/nix#body --sudo'";
           rebuild-wsl-bg = "job-run -s rebuild-wsl 'nixos-rebuild switch --flake ~/dotfiles/nix#wsl --sudo'";
         };
