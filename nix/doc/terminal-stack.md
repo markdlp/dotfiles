@@ -173,7 +173,7 @@ Configured across `body` and `wsl` in [`aspects/core/mail.nix`](../aspects/core/
 `aerc` retrieves your Gmail App Password dynamically via `aerc-gmail-cred` without storing plaintext credentials in `/etc/aerc/accounts.conf`:
 
 - **`body` (GNOME Keyring)**: Run `aerc-store-cred` once to cache `GMAIL_APP_PASSWORD` in GNOME Keyring via `secret-tool`. Afterwards, launch `aerc` directly without unlocking Bitwarden.
-- **`wsl` (or headless shells without Keyring)**: Unlock Bitwarden in your shell first, then launch `aerc` — `aerc-gmail-cred` falls back to `secretspec get -S mail GMAIL_APP_PASSWORD` using [`secretspec.toml`](../../secretspec.toml):
+- **`wsl` (or headless shells without Keyring)**: Unlock Bitwarden in your shell first, then launch `aerc` — `aerc-gmail-cred` falls back to `secretspec get -f ~/dotfiles/secretspec.toml GMAIL_APP_PASSWORD` using [`secretspec.toml`](../../secretspec.toml):
   ```zsh
   export BW_SESSION=$(bw unlock --raw)
   aerc

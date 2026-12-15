@@ -21,15 +21,23 @@
           fi
         fi
 
+        err=""
         if [ -f "$HOME/dotfiles/secretspec.toml" ] && command -v secretspec >/dev/null 2>&1; then
-          pw="$(cd "$HOME/dotfiles" && secretspec get -S mail GMAIL_APP_PASSWORD 2>/dev/null || true)"
+          err_file="$(${pkgs.coreutils}/bin/mktemp)"
+          trap 'rm -f "$err_file"' EXIT
+          pw="$(secretspec get -f "$HOME/dotfiles/secretspec.toml" GMAIL_APP_PASSWORD 2>"$err_file" || true)"
+          pw="$(printf '%s' "$pw" | ${pkgs.coreutils}/bin/tr -d ' \r\n')"
           if [ -n "$pw" ]; then
             printf '%s\n' "$pw"
             exit 0
           fi
+          err="$(${pkgs.coreutils}/bin/cat "$err_file")"
         fi
 
         echo "Gmail App Password not found. Run 'aerc-store-cred' (GNOME Keyring) or unlock Bitwarden ('export BW_SESSION=\$(bw unlock --raw)')." >&2
+        if [ -n "$err" ]; then
+          printf '%s\n' "$err" >&2
+        fi
         exit 1
       '';
 
@@ -39,7 +47,7 @@
 
         pw=""
         if [ -n "''${BW_SESSION:-}" ] && [ -f "$HOME/dotfiles/secretspec.toml" ] && command -v secretspec >/dev/null 2>&1; then
-          pw="$(cd "$HOME/dotfiles" && secretspec get -S mail GMAIL_APP_PASSWORD 2>/dev/null || true)"
+          pw="$(secretspec get -f "$HOME/dotfiles/secretspec.toml" GMAIL_APP_PASSWORD 2>/dev/null || true)"
         fi
 
         if [ -z "$pw" ]; then
@@ -251,7 +259,7 @@
         cmd_provision() {
           local pw=""
           if [ -f "$HOME/dotfiles/secretspec.toml" ] && command -v secretspec >/dev/null 2>&1; then
-            pw="$(cd "$HOME/dotfiles" && secretspec get -S mail GMAIL_APP_PASSWORD 2>/dev/null || true)"
+            pw="$(secretspec get -f "$HOME/dotfiles/secretspec.toml" GMAIL_APP_PASSWORD 2>/dev/null || true)"
           fi
 
           if [ -z "$pw" ]; then
