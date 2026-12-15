@@ -95,8 +95,10 @@ jj commit -m "feat(desktop): enable new tool"
 
 # 5. Move the `master` bookmark to the finished commit (@-) and push to origin
 jj bookmark set master -r @-
-# (If moving a bookmark backwards or onto a divergent branch, add `-B` / `--allow-backwards`)
 jj git push --bookmark master
+# Note: If `jj` refuses to move `master` ("backwards or sideways"), DO NOT blindly add `--allow-backwards`.
+# Run `jj log` first — usually `@` is based on an older commit (e.g. `jj new master@origin` ran before pushing),
+# so you want `jj new master` (if `@` is empty) or `jj rebase -o master` (if `@` has work) instead.
 ```
 
 If you prefer zero-disk GitHub SSH keys via **Bitwarden + SecretSpec** instead of an on-disk `~/.ssh/` key:
@@ -146,7 +148,7 @@ jj new <branch>
 ```
 
 > [!TIP]
-> To avoid running `jj bookmark track <name> --remote origin` for every new bookmark, add `[remotes.origin]` with `auto-track-bookmarks = "glob:*"` to `~/.config/jj/config.toml`.
+> To avoid running `jj bookmark track <name>@origin` for every new bookmark, add `[remotes.origin]` with `auto-track-bookmarks = "glob:*"` to the global `jj` config in [`nix/aspects/core/users.nix`](nix/aspects/core/users.nix) (`JJ_CONFIG=/etc/static/jj/config.toml`).
 
 ### 3. Editing History, Conflicts & Undoing Mistakes
 
@@ -187,20 +189,45 @@ jj op log
 jj op restore <op-id>
 ```
 
-### 4. Starting & Managing Other Repositories
+### 4. Migrating Existing Git Repos & Starting New Ones
+
+#### Safely Migrating an Existing Git Repository to Colocated `jj`
+
+Unlike `jj git clone --colocate`, running `jj git init --colocate` on an existing Git checkout does **not** automatically link local bookmarks to their remote counterparts (such as `master@origin`). Follow this sequence so `jj git fetch` and `jj git push` stay aligned from the start:
 
 ```zsh
-# Clone an existing Git repo with colocated jj + git metadata
-jj git clone --colocate git@github.com:markdlp/<repo>.git
+# 1. Confirm Git has no in-progress merge/rebase (uncommitted edits are fine — jj snapshots them into @)
+git status
 
-# Convert an existing Git repository (or initialize a new one) to colocated jj
+# 2. Initialize colocated jj alongside .git (imports local branches as bookmarks and places @ on HEAD)
 jj git init --colocate
+
+# 3. Track your remote default bookmark so fetch/push stay linked
+jj bookmark track master@origin       # or `main@origin` (use `jj bookmark track '*' --remote origin` for all)
+
+# 4. Sync with origin and verify where `master`, `master@origin`, and `@` point
+jj git fetch
+jj bookmark list --all-remotes
+jj log
+
+# 5. (Only if origin was ahead of your old checkout) Advance `@` onto `master`
+jj new master                         # if @ is empty (or `jj rebase -o master` if @ has local edits)
+```
+
+> [!NOTE]
+> `jj git init --colocate` leaves `.git/` intact and keeps it synchronized, so you can always inspect or revert cleanly (`rm -rf .jj`) without risking Git history.
+
+#### Cloning & Managing Other Repositories
+
+```zsh
+# Clone an existing Git repo with colocated jj + git metadata (auto-tracks default remote bookmark)
+jj git clone --colocate git@github.com:markdlp/<repo>.git
 
 # Stop tracking a previously committed file after adding it to .gitignore
 jj file untrack <path>
 
-# Inspect all bookmarks, full revision graph, or a specific commit
-jj bookmark list
+# Inspect all bookmarks (including remotes), full revision graph, or a specific commit
+jj bookmark list --all-remotes
 jj log -r 'all()'
 jj show <rev>
 ```
