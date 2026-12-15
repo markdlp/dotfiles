@@ -1,6 +1,6 @@
 # Terminal Stack, Multiplexing & Shell Internals
 
-This document covers the architecture, helper scripts, and complete per-tool keybinding tables for the layered terminal stack: **Kitty** (`desktop-kitty`), **Tmux** (`core-tmux`), and **Zsh** (`core-zsh`).
+This document covers the architecture, helper scripts, and complete per-tool keybinding tables for the layered terminal stack: **Kitty** (`desktop-kitty`), **Tmux** (`core-tmux`), **Zsh** (`core-zsh`), and **aerc + `mail-later`** (`core-mail`, backed by `services-mail-queue` on `waist`).
 
 *(For the quick daily Cross-Tool Functionality Matrix, see the [root `README.md`](../../README.md#terminal-stack--keybindings).)*
 
@@ -161,3 +161,82 @@ All Kitty shortcuts use `kitty_mod = Ctrl+Shift` unless noted otherwise.
 | `Shift+Tab` | Reverse cycle through completion menu |
 | `Ctrl+l` | Clear screen *(use `Ctrl-Space` `Ctrl-l` inside Tmux)* |
 | `Esc` `Esc` | Prefix current/previous command with `sudo` (`oh-my-zsh` `sudo` plugin) |
+
+---
+
+## 6. Terminal Email (`aerc`) & Scheduled Delivery (`mail-later`)
+
+Configured across `body` and `wsl` in [`aspects/core/mail.nix`](../aspects/core/mail.nix), paired with the 1-minute dispatcher on `waist` in [`aspects/services/mail-queue.nix`](../aspects/services/mail-queue.nix).
+
+### 6.1 Launching & Authentication (`body` vs. `wsl`)
+
+`aerc` retrieves your Gmail App Password dynamically via `aerc-gmail-cred` without storing plaintext credentials in `/etc/aerc/accounts.conf`:
+
+- **`body` (GNOME Keyring)**: Run `aerc-store-cred` once to cache `GMAIL_APP_PASSWORD` in GNOME Keyring via `secret-tool`. Afterwards, launch `aerc` directly without unlocking Bitwarden.
+- **`wsl` (or headless shells without Keyring)**: Unlock Bitwarden in your shell first, then launch `aerc` — `aerc-gmail-cred` falls back to `secretspec get -S mail GMAIL_APP_PASSWORD` using [`secretspec.toml`](../../secretspec.toml):
+  ```zsh
+  export BW_SESSION=$(bw unlock --raw)
+  aerc
+  ```
+
+### 6.2 Core `aerc` Keybindings
+
+Custom bindings in `/etc/aerc/binds.conf` merge on top of `aerc`'s built-in defaults.
+
+#### Message List (`[messages]`)
+
+| Shortcut | Action |
+| :--- | :--- |
+| `j` / `k` | Move down / up in message list |
+| `Enter` | Open highlighted message in viewer |
+| `C` | Compose a new email |
+| `rr` / `rq` | Reply (plain / quoted) |
+| `ra` / `Rq` | Reply all (plain / quoted) |
+| `f` | Forward message |
+| `a` | Archive message (`[Gmail]/All Mail`) |
+| `d` / `D` | Mark for deletion / permanently delete |
+| `J` / `K` | Switch to next / previous folder |
+| `/` / `\` | Search folder / filter message list |
+| `gt` / `gT` | Switch to next / previous `aerc` tab |
+| `:` | Enter `aerc` command mode |
+| `q` | Quit `aerc` |
+
+#### Message Viewer (`[view]`)
+
+HTML emails render inline using `w3m`.
+
+| Shortcut | Action |
+| :--- | :--- |
+| `j` / `k` | Scroll message body down / up |
+| `J` / `K` | View next / previous message |
+| `o` | Open selected MIME part / attachment |
+| `S` | Save selected MIME part / attachment to disk |
+| `H` | Toggle full email headers |
+| `rq` / `rr` | Reply (quoted / plain) |
+| `f` | Forward message |
+| `q` | Close message viewer and return to list |
+
+#### Compose & Review (`[compose]` & `[compose::review]`)
+
+Use `Tab` / `Shift+Tab` to move between header fields (`To`, `From`, `Subject`, `Cc`/`Bcc`, `X-Send-At`) and the `micro` body editor *(inside Tmux, raw `Ctrl-j`/`Ctrl-k` are claimed by `vim-tmux-navigator`, so use `Tab` / `Shift+Tab`)*. In `micro`, save with `Ctrl+s` and exit to the review screen with `Ctrl+q`.
+
+| Shortcut | Action |
+| :--- | :--- |
+| `y` | Send immediately via Gmail SMTP (Gmail auto-saves to `[Gmail]/Sent Mail`) |
+| `L` *(custom)* | Queue for delayed send on `waist` via `mail-later enqueue` (uses `X-Send-At:` if filled, or prompts for a time such as `tomorrow 09:00` or `+2 hours`) |
+| `e` | Re-edit message in `micro` |
+| `a` | Attach a file |
+| `p` | Postpone draft to `[Gmail]/Drafts` |
+| `q` | Close / abort compose tab (**press `q` after `L` confirms queueing** so you do not also press `y` and send immediately) |
+
+### 6.3 Managing Scheduled Emails (`mail-later` CLI)
+
+`waist` polls `/var/lib/mail-queue/pending` every minute via `mail-queue-dispatch.timer` and posts delivery/failure alerts to `http://waist.local:2586/mail-queue` (`ntfy`). Set `MAIL_QUEUE_HOST` to override the default `myWaist` SSH target.
+
+| Command | Action |
+| :--- | :--- |
+| `mail-later list` | List pending, failed, and recent sent emails on `waist` |
+| `mail-later show <id>` | Inspect a queued/sent/failed `.eml` (and `.err` log if failed) |
+| `mail-later cancel <id>` | Remove a pending scheduled email before it is dispatched |
+| `mail-later enqueue [WHEN] < draft.eml` | Queue a raw RFC-2822 email directly from any shell |
+| `mail-later provision` | Provision `GMAIL_APP_PASSWORD` to `/var/lib/mail-queue/smtp.pass` on `waist` (`0400 mail-queue`) |
