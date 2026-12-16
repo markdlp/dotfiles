@@ -1,4 +1,4 @@
-# Marimo detached launcher (`mrm`) for Windows + Microsoft Edge PWA
+﻿# Marimo detached launcher (`mrm`) for Windows + Microsoft Edge PWA
 # Dot-sourced from Microsoft.PowerShell_profile.ps1 (managed by chezmoi).
 
 # --- Configuration (edit defaults below or override via $env:MRM_* env vars) ---
@@ -170,17 +170,27 @@ function script:Resolve-MrmEdgePwa {
     # 2. Auto-discover installed Edge PWA shortcut (.lnk) by shortcut name
     $pwaName = $script:MrmConfig.PwaName
     if ($pwaName) {
-        $searchRoots = @(
+        $startMenuRoots = @(
             (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'),
-            (Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs'),
+            (Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs')
+        ) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -ErrorAction SilentlyContinue) } | Select-Object -Unique
+
+        $desktopRoots = @(
             [Environment]::GetFolderPath('Desktop'),
             (Join-Path $env:USERPROFILE 'Desktop'),
             (Join-Path $env:USERPROFILE 'OneDrive\Desktop')
         ) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -ErrorAction SilentlyContinue) } | Select-Object -Unique
 
         $candidates = @()
-        foreach ($root in $searchRoots) {
-            $found = Get-ChildItem -Path $root -Filter '*.lnk' -Recurse -File -ErrorAction SilentlyContinue |
+        foreach ($root in $startMenuRoots) {
+            $found = Get-ChildItem -LiteralPath $root -Filter '*.lnk' -Depth 2 -File -ErrorAction SilentlyContinue |
+                Where-Object { $_.BaseName -ieq $pwaName -or $_.BaseName -ilike "*$pwaName*" }
+            if ($found) {
+                $candidates += $found
+            }
+        }
+        foreach ($root in $desktopRoots) {
+            $found = Get-ChildItem -LiteralPath $root -Filter '*.lnk' -File -ErrorAction SilentlyContinue |
                 Where-Object { $_.BaseName -ieq $pwaName -or $_.BaseName -ilike "*$pwaName*" }
             if ($found) {
                 $candidates += $found
