@@ -60,6 +60,34 @@ uv run --with scipy,jupyterlab jupyter lab
 uvx marimo edit --sandbox
 ```
 
+#### Detached Marimo Launcher (`mrm`) + Microsoft Edge PWA
+
+`windows/readonly_Documents/PowerShell/marimo.ps1` (dot-sourced from `Microsoft.PowerShell_profile.ps1`) provides `mrm`, which launches `uvx marimo edit --sandbox --headless` in a new Windows Terminal tab for the current directory, copies Marimo's per-session random access token to your clipboard, and opens your installed Edge PWA:
+
+```powershell
+# Start Marimo in the current project directory, copy token, open Edge PWA
+mrm
+mrm analysis.py --watch
+
+# Inspect running server (PID, directory, token) or re-open the PWA
+mrm status
+mrm open
+mrm logs
+
+# Stop the detached server, or force-restart it in a new directory
+mrm stop
+mrm -Force
+```
+
+Set your custom local IP, port, and Edge PWA shortcut name (or explicit `--app-id` / profile directory) at the top of `windows/readonly_Documents/PowerShell/marimo.ps1`, or override them via environment variables:
+
+- `$env:MRM_HOST` (default `127.0.0.1`)
+- `$env:MRM_PORT` (default `2718`)
+- `$env:MRM_PWA_NAME` (default `Marimo` — auto-discovers the matching Edge `.lnk` shortcut in Start Menu / Desktop)
+- `$env:MRM_PWA_APP_ID` / `$env:MRM_PWA_PROFILE` (optional explicit Edge `--app-id` and `--profile-directory`)
+
+*(For cross-device scratchpads and homelab/RTL-SDR notebooks without touching a terminal, `waist` also hosts an on-demand Nix-managed Marimo server at `http://waist.local:2718` via `services-marimo`.)*
+
 ### 4. One-Off Python CLI Tools (`uvx`)
 
 Run Python CLI tools in ephemeral environments without cluttering your system:

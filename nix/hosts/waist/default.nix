@@ -20,6 +20,7 @@
       config.flake.modules.nixos.services-stirling-pdf
       config.flake.modules.nixos.services-linkwarden
       config.flake.modules.nixos.services-actual
+      config.flake.modules.nixos.services-marimo
 
       # Host-specific settings
       (
