@@ -18,6 +18,7 @@
   openmpi,
   libxml2,
   zlib,
+  elfutils,
   lldb,
   gdb,
   graphviz,
@@ -72,10 +73,12 @@ let
 
   pythonEnv = python3.withPackages (
     ps: with ps; [
+      packaging
       numpy
       scipy
       pandas
       matplotlib
+      ipython
       posix-ipc
     ]
   );
@@ -177,6 +180,10 @@ in
 clangStdenv.mkDerivation {
   inherit pname version src;
 
+  # OMNeT++ compiles both release and debug (-O0) libraries; Nix's default fortify
+  # breaks/warns under -O0 (matching upstream .opp_shell/flake.nix).
+  hardeningDisable = [ "fortify" ];
+
   # Manually pass qtWrapperArgs to makeWrapper so both ELF binaries and scripts
   # receive consistent Qt6 / OMNETPP_ROOT environments without double-wrapping.
   dontWrapQtApps = true;
@@ -211,6 +218,7 @@ clangStdenv.mkDerivation {
     openmpi
     libxml2
     zlib
+    elfutils
     pythonEnv
   ] ++ ideRuntimeLibs;
 
@@ -243,14 +251,6 @@ clangStdenv.mkDerivation {
     cp -a ./* "$out/opt/omnetpp/"
     rm -rf "$out/opt/omnetpp/.opp_shell"
 
-    # Preserve pristine unbuilt sample projects so `omnetpp-samples` can copy clean
-    # source trees into user workspaces without read-only build artifacts.
-    if [ -d "$out/opt/omnetpp/samples" ]; then
-      mv "$out/opt/omnetpp/samples" "$TMPDIR/clean-samples"
-      mkdir -p "$out/opt/omnetpp/samples"
-      printf 'all clean cleanall depend makefiles:\n\t@true\n' > "$out/opt/omnetpp/samples/Makefile"
-    fi
-
     pushd "$out/opt/omnetpp" >/dev/null
 
     cp configure.user.dist configure.user
@@ -262,17 +262,31 @@ clangStdenv.mkDerivation {
     WITH_OSG=yes
     WITH_OSGEARTH=no
     WITH_PARSIM=yes
+    USE_CCACHE_PREFIX=no
     EOF
 
+    source ./setenv -q
     export OMNETPP_ROOT="$out/opt/omnetpp"
-    export PATH="$out/opt/omnetpp/bin:$PATH"
-    export PYTHONPATH="$out/opt/omnetpp/python''${PYTHONPATH:+:$PYTHONPATH}"
+    export LD_LIBRARY_PATH="$out/opt/omnetpp/lib:${
+      lib.makeLibraryPath [
+        clangStdenv.cc.cc.lib
+        libxml2
+        zlib
+        elfutils
+        openmpi
+        qt6.qtbase
+        openscenegraph
+      ]
+    }''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
     ./configure \
-      CC="${clangStdenv.cc}/bin/clang" \
-      CXX="${clangStdenv.cc}/bin/clang++"
+      CC=clang \
+      CXX=clang++
 
-    make -j"$NIX_BUILD_CORES"
+    # Build release and debug core/Qtenv/OpenMPI libraries and tools only,
+    # leaving upstream samples/ pristine for `omnetpp-samples` and skipping XDG menu hooks.
+    make -j"$NIX_BUILD_CORES" MODE=release base
+    make -j"$NIX_BUILD_CORES" MODE=debug base
 
     patchShebangs "$out/opt/omnetpp/bin"
 
@@ -280,11 +294,6 @@ clangStdenv.mkDerivation {
     rm -rf "$out/opt/omnetpp/out"
 
     popd >/dev/null
-
-    if [ -d "$TMPDIR/clean-samples" ]; then
-      rm -rf "$out/opt/omnetpp/samples"
-      mv "$TMPDIR/clean-samples" "$out/opt/omnetpp/samples"
-    fi
 
     # Prune foreign OS/architecture native bundles inside Eclipse IDE plugins before autoPatchelf
     if [ -d "$out/opt/omnetpp/ide/plugins" ]; then
@@ -311,7 +320,7 @@ clangStdenv.mkDerivation {
 
     # Create smart Eclipse IDE launcher redirecting runtime state out of read-only /nix/store
     # and avoiding $HOME root dotfile clutter while defaulting workspace to ~/Workspaces/omnetpp.
-    ide_bin="$out/opt/omnetpp/ide/omnetpp"
+    ide_bin="$out/opt/omnetpp/ide/opp_ide"
     if [ ! -x "$ide_bin" ]; then
       echo "Expected OMNeT++ Eclipse IDE binary at $ide_bin"
       exit 1
@@ -354,7 +363,7 @@ clangStdenv.mkDerivation {
 
   postFixup = ''
     # Register NixOS /run/opengl-driver RPATH on compiled OpenGL/Qtenv libraries & IDE launcher
-    for elf in "$out"/opt/omnetpp/lib/*.so* "$out/opt/omnetpp/ide/omnetpp"; do
+    for elf in "$out"/opt/omnetpp/lib/*.so* "$out/opt/omnetpp/ide/opp_ide"; do
       if [ -f "$elf" ] && [ ! -L "$elf" ]; then
         addDriverRunpath "$elf" || true
       fi
