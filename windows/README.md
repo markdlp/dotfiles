@@ -1,139 +1,74 @@
-# Windows Dotfiles & Python (`uv`) Workflow
+# Windows Dotfiles & NixOS-WSL Python Workflow
 
 Windows dotfiles are managed declaratively with **chezmoi** (`.chezmoiroot` = `windows/`) and **winget** (`my-winget-packages.json`).
 
-## Python on Windows: Zero Global Python (`uv`-Only)
+## Zero Native Python on Windows (NixOS-WSL Only)
 
-Instead of installing a global Python interpreter that can pollute `Program Files`, `PATH`, and global `site-packages`, Python is managed exclusively through **[`uv`](https://docs.astral.sh/uv/)** (`astral-sh.uv` in `my-winget-packages.json`).
+Native Windows Python and `uv` are intentionally **not** installed (`astral-sh.uv` is removed from `my-winget-packages.json`). Running Python virtualenvs and bytecode compilation on Windows NTFS + Defender causes severe small-file slowdowns and OS-specific wheel issues.
 
-### Configuration (`%APPDATA%\uv\uv.toml`)
+Instead, all Python, `uv`, `devenv`, and Marimo workloads live declaratively inside **NixOS-WSL** (`nix/aspects/dev/python.nix` + `nix/aspects/dev/devenv.nix`, shared with `body`):
 
-Deployed automatically from `windows/AppData/Roaming/uv/uv.toml`:
-
-```toml
-python-preference = "only-managed"
-python-downloads = "automatic"
-```
-
-- **`only-managed`**: `uv` strictly ignores embedded Pythons bundled by Visual Studio, Blender, MATLAB, or WindowsApps stubs.
-- **`automatic`**: `uv` downloads self-contained Python builds on demand into `%APPDATA%\uv\python`, and caches wheels/ephemeral environments in `%LOCALAPPDATA%\uv\cache`.
-- **No global `python` on `PATH`**: Everything runs through `uv run` or `uvx`, preventing accidental global `pip install` pollution.
+- **Fast Linux ext4 & `nix-ld`**: `uv` runs natively on Linux with `programs.nix-ld.libraries` configured so manylinux C/C++ scientific wheels (`numpy`, `scipy`, `torch`, `pyzmq`, `matplotlib`) work cleanly.
+- **OneDrive `/mnt/c` protection**: Whenever you enter a Windows mount (`/mnt/<drive>/...`) in WSL Zsh or via `mrm`, `UV_PROJECT_ENVIRONMENT` automatically redirects `.venv` onto native WSL ext4 (`~/.cache/uv/wsl-venvs/<slug>-<hash>`), keeping installs fast and preventing OneDrive from syncing thousands of package files.
+- **Mirrored networking + WSL interop**: Because `windows/dot_wslconfig` enables `networkingMode=mirrored` and `nix/aspects/wsl/default.nix` enables `wsl.interop`, Marimo running inside WSL on `127.0.0.1:2718` is directly reachable from your Windows Microsoft Edge PWA (`http://localhost:2718/`), copies session tokens via `clip.exe`, and opens the Edge PWA automatically.
 
 ---
 
 ## Day-to-Day Workflow
 
-### 1. Running Standalone Scripts
+### 1. Marimo Notebooks (`mrm`) — From PowerShell or WSL
+
+`windows/readonly_Documents/PowerShell/marimo.ps1` (dot-sourced from `Microsoft.PowerShell_profile.ps1`) is a thin PowerShell shim that forwards your current Windows directory (`--cd $PWD`) and arguments straight into `wsl -d nixos -- mrm`. You can invoke `mrm` identically from **Windows PowerShell**, **WSL Zsh**, or bare-metal **`body` Zsh**:
 
 ```powershell
-# Run a script using the latest uv-managed Python
-uv run script.py
-
-# Run a script with ephemeral PyPI dependencies (nothing installed globally)
-uv run --with requests,scipy script.py
-
-# Run a script with a specific Python version
-uv run --python 3.13 script.py
-```
-
-### 2. Self-Contained Scripts (PEP 723 Inline Dependencies)
-
-Embed dependencies directly inside a `.py` file so it stays reproducible without a separate `venv` or `requirements.txt`:
-
-```powershell
-# Adds an inline dependency header to script.py
-uv add --script script.py scipy numpy
-
-# Runs script.py in an automatic, isolated environment matching its header
-uv run script.py
-```
-
-### 3. Quick Scientific & Notebook Sessions (`scipy`, `jupyterlab`, `marimo`)
-
-Launch an isolated notebook UI without installing anything permanently:
-
-```powershell
-# JupyterLab with SciPy
-uv run --with scipy,jupyterlab jupyter lab
-
-# Marimo reactive notebook (with per-notebook sandboxing)
-uvx marimo edit --sandbox
-```
-
-#### Detached Marimo Launcher (`mrm`) + Microsoft Edge PWA
-
-`windows/readonly_Documents/PowerShell/marimo.ps1` (dot-sourced from `Microsoft.PowerShell_profile.ps1`) provides `mrm`, which launches `uvx marimo edit --sandbox --headless` in a new Windows Terminal tab for the current directory, copies Marimo's per-session random access token to your clipboard, and opens your installed Edge PWA:
-
-```powershell
-# Start Marimo in the current project directory, copy token, open Edge PWA
+# Start Marimo in the current directory (auto-detects devenv/venv, pyproject.toml, or PEP 723 --sandbox),
+# copies the random per-session token to the Windows clipboard, and opens your installed Edge PWA
 mrm
-mrm analysis.py --watch
+mrm FEEL.py
+mrm --sandbox FEEL.py
 
-# Inspect running server (PID, directory, token) or re-open the PWA
+# Inspect running server (PID, mode, directory, token), attach to live tmux logs, or re-open the PWA
 mrm status
+mrm attach
 mrm open
 mrm logs
 
-# Stop the detached server, or force-restart it in a new directory
+# Stop the detached tmux server, or force-restart it in a new directory
 mrm stop
 mrm -Force
 ```
 
-Set your custom local IP, port, and Edge PWA shortcut name (or explicit `--app-id` / profile directory) at the top of `windows/readonly_Documents/PowerShell/marimo.ps1`, or override them via environment variables:
-
-- `$env:MRM_HOST` (default `127.0.0.1`)
-- `$env:MRM_PORT` (default `2718`)
-- `$env:MRM_PWA_NAME` (default `Marimo` — auto-discovers the matching Edge `.lnk` shortcut in Start Menu / Desktop)
-- `$env:MRM_PWA_APP_ID` / `$env:MRM_PWA_PROFILE` (optional explicit Edge `--app-id` and `--profile-directory`)
+Override defaults in `windows/readonly_Documents/PowerShell/marimo.ps1` or via environment variables (`$env:MRM_HOST`, `$env:MRM_PORT`, `$env:MRM_PWA_NAME`, `$env:MRM_PWA_APP_ID`, `$env:MRM_PWA_PROFILE`).
 
 *(For cross-device scratchpads and homelab/RTL-SDR notebooks without touching a terminal, `waist` also hosts an on-demand Nix-managed Marimo server at `http://waist.local:2718` via `services-marimo`.)*
 
-### 4. One-Off Python CLI Tools (`uvx`)
+### 2. Standalone Scripts & Projects (Inside NixOS-WSL)
 
-Run Python CLI tools in ephemeral environments without cluttering your system:
+```zsh
+# Run a script with ephemeral PyPI dependencies (managed Python downloaded automatically)
+uv run --with requests,scipy script.py
 
-```powershell
-uvx ruff check .
-uvx httpie https://example.com
-```
+# Add PEP 723 inline dependencies to a script or notebook
+uv add --script script.py scipy numpy
 
-### 5. Working in a Multi-File Project
-
-```powershell
-# Initialize a new project with a local .venv and uv.lock
-uv init my-project
-cd my-project
+# Initialize a multi-file project (use ~/projects on native ext4 for best I/O)
+uv init my-project && cd my-project
 uv add scipy matplotlib
 uv run main.py
+
+# For strict Nix-level C/system library isolation, initialize a devenv shell
+devenv init
 ```
 
 ---
 
-## Maintenance & Housekeeping
+## Maintenance & Notes
 
-Keep Python up to date and prevent old versions or wheel caches from accumulating:
-
-```powershell
-# Update uv itself (along with other winget packages)
-winget upgrade astral-sh.uv
-
-# Upgrade managed Python installations to the latest patch releases in-place
-uv python upgrade
-
-# List installed uv-managed Python versions
-uv python list --only-installed
-
-# Remove an older Python version you no longer need
-uv python uninstall 3.12
-
-# Prune unused cached wheels and ephemeral environments
-uv cache prune
-```
-
----
-
-## Limitations & Safety Boundaries
-
-- **Not a security sandbox**: Virtual environments isolate *packages and interpreter versions*, **not** your OS, filesystem, SSH keys, or network. Any script run via `uv run` executes with your full Windows user privileges. Continue using **WSL + Docker devcontainers** (or Windows Sandbox) for untrusted or unaudited code.
-- **Linux-native scientific stacks**: Packages with pre-built Windows wheels (`scipy`, `numpy`, `matplotlib`, `jupyterlab`, `marimo`) work natively out of the box. Libraries with heavy Linux/OpenCL/C++ build dependencies (e.g., `bempp`) are better kept in Docker containers.
-- **Microsoft Store stubs**: Windows includes `python.exe` / `python3.exe` App Execution Alias stubs in `%LOCALAPPDATA%\Microsoft\WindowsApps`. If you never want bare `python` to launch the Microsoft Store, toggle them off under *Settings → Apps → Advanced app settings → App execution aliases*.
+- **WSL Python & cache housekeeping** (inside NixOS-WSL):
+  ```zsh
+  uv python upgrade
+  uv python list --only-installed
+  uv cache prune
+  ```
+- **Microsoft Store stubs**: Windows includes `python.exe` / `python3.exe` App Execution Alias stubs in `%LOCALAPPDATA%\Microsoft\WindowsApps`. If you never want bare `python` in PowerShell to launch the Microsoft Store, toggle them off under *Settings → Apps → Advanced app settings → App execution aliases*.
+- **Untrusted code**: Virtual environments isolate packages, not the OS. Use **Docker devcontainers** (or Windows Sandbox / KVM on `body`) for untrusted code.

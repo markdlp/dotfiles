@@ -10,6 +10,8 @@
       config.flake.modules.nixos.core-mail
       config.flake.modules.nixos.wsl
       config.flake.modules.nixos.dev-gnuradio
+      config.flake.modules.nixos.dev-devenv
+      config.flake.modules.nixos.dev-python
       config.flake.modules.nixos.dev-java
       config.flake.modules.nixos.dev-antigravity
       config.flake.modules.nixos.dev-c
