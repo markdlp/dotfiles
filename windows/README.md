@@ -60,6 +60,28 @@ uv run main.py
 devenv init
 ```
 
+### 3. OMNeT++ NixOS-WSL Launcher (`omnetpp` & `opp`)
+
+OMNeT++ 6.5.0 is built declaratively inside NixOS (`dev-omnetpp` on both `body` and `wsl`) rather than in a standalone `opp_env.wsl` container. On Windows, `wsl.startMenuLaunchers = true` exposes **OMNeT++ IDE** directly in the Windows Start Menu via WSLg, and `windows/readonly_Documents/PowerShell/omnetpp.ps1` provides PowerShell helpers explicitly pinned to `wsl.exe -d nixos` (never relying on whichever WSL distribution is set as default):
+
+```powershell
+# Launch the graphical OMNeT++ Eclipse IDE via WSLg (detached in background)
+omnetpp
+
+# Open an interactive NixOS Zsh shell directly inside ~/Workspaces/omnetpp
+opp
+
+# List or materialize writable upstream OMNeT++ samples (e.g. tictoc, aloha) out of /nix/store
+opp samples
+opp samples copy tictoc
+
+# Attach Windows VS Code (Remote-WSL) directly to ~/Workspaces/omnetpp in nixos
+opp code
+
+# Run any OMNeT++ CLI or OpenMPI command inside ~/Workspaces/omnetpp
+opp run opp_run -v
+```
+
 ---
 
 ## Maintenance & Notes

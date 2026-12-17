@@ -12,6 +12,7 @@
       wsl = {
         enable = true;
         defaultUser = "mark";
+        startMenuLaunchers = true;
         interop.includePath = true;
         interop.register = true;
 

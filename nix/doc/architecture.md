@@ -76,8 +76,9 @@ flowchart LR
 | `dev-devenv` | [`aspects/dev/devenv.nix`](../aspects/dev/devenv.nix) | ✔ | — | ✔ | `devenv`, `cachix`, `direnv` + `nix-direnv`, Devenv Cachix binary cache |
 | `dev-python` | [`aspects/dev/python.nix`](../aspects/dev/python.nix) | ✔ | — | ✔ | `uv`, Nix `marimo`, `nix-ld` scientific wheel libs, WSL `/mnt/<drive>` ext4 venv redirection, detached `tmux` `mrm` launcher |
 | `dev-gnuradio` | [`aspects/dev/gnuradio.nix`](../aspects/dev/gnuradio.nix) | ✔ | — | ✔ | GNU Radio (`osmosdr`, `numpy`, `pyqt5`), `xterm` `x-terminal-emulator` shim, `.desktop` launcher |
+| `dev-omnetpp` | [`aspects/dev/omnetpp.nix`](../aspects/dev/omnetpp.nix) | ✔ | — | ✔ | Declarative OMNeT++ 6.5.0 (Clang, Qt6 Qtenv + OSG 3D, OpenMPI, Eclipse IDE redirected to `~/.local/state/omnetpp`, `omnetpp-samples`) |
 | `dev-java` | [`aspects/dev/java.nix`](../aspects/dev/java.nix) | — | — | ✔ | Eclipse Temurin JDK 25 (`programs.java`) |
-| `wsl` | [`aspects/wsl/default.nix`](../aspects/wsl/default.nix) | — | — | ✔ | `NixOS-WSL`, Docker Desktop integration + FHS `/bin` & `/usr/bin` shims, `aarch64` `binfmt`, Windows `.aws`/`.azure` symlinks |
+| `wsl` | [`aspects/wsl/default.nix`](../aspects/wsl/default.nix) | — | — | ✔ | `NixOS-WSL`, WSLg Start Menu launchers, Docker Desktop integration + FHS `/bin` & `/usr/bin` shims, `aarch64` `binfmt`, Windows `.aws`/`.azure` symlinks |
 
 *\*Note: On `wsl`, the Docker daemon runs via Windows Docker Desktop (`wsl.docker-desktop.enable = true`) paired with `pkgs.docker-client` rather than a separate Linux `dockerd` service.*
 
@@ -108,3 +109,4 @@ flowchart LR
 - **Unprotected `binfmt` for QEMU**: `wsl.wslConf.boot.protectBinfmt = false` allows `systemd-binfmt` to register the `aarch64-linux` QEMU user-mode emulator inside WSL2.
 - **FHS Sandbox Git Inheritance**: [`aspects/core/users.nix`](../aspects/core/users.nix) sets `GIT_CONFIG_SYSTEM = "/etc/static/gitconfig"` so FHS bubblewrap environments (such as `antigravity-ide-fhs`, which replaces `/etc`) still inherit the system Git identity and Git LFS configuration.
 - **Linux-Native Python & Marimo (`dev-python` + `dev-devenv`)**: All Windows Python/`uv`/Marimo work is offloaded into NixOS-WSL (`dev-python` + `dev-devenv`), with `programs.nix-ld.libraries` for manylinux wheels, automatic `UV_PROJECT_ENVIRONMENT` redirection off `/mnt/<drive>` (OneDrive) onto native ext4 (`~/.cache/uv/wsl-venvs/`), and a detached `tmux` `mrm` launcher that mirrors `127.0.0.1:2718` to the Windows Edge PWA via `networkingMode=mirrored` and `wsl.interop`.
+- **WSLg Start Menu Integration**: `wsl.startMenuLaunchers = true` automatically surfaces graphical NixOS `.desktop` applications (such as `OMNeT++ IDE` and `GNU Radio Companion`) in the Windows Start Menu via WSLg.

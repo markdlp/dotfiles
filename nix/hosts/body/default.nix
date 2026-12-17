@@ -20,6 +20,7 @@
       config.flake.modules.nixos.virtualisation-docker
       config.flake.modules.nixos.virtualisation-libvirt
       config.flake.modules.nixos.dev-gnuradio
+      config.flake.modules.nixos.dev-omnetpp
       config.flake.modules.nixos.dev-devenv
       config.flake.modules.nixos.dev-python
       config.flake.modules.nixos.dev-antigravity

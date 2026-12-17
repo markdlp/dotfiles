@@ -15,3 +15,9 @@ $marimoLauncher = Join-Path $PSScriptRoot "marimo.ps1"
 if (Test-Path $marimoLauncher) {
     . $marimoLauncher
 }
+
+# --- OMNeT++ NixOS-WSL Launcher (`omnetpp` & `opp`) ---
+$omnetppLauncher = Join-Path $PSScriptRoot "omnetpp.ps1"
+if (Test-Path $omnetppLauncher) {
+    . $omnetppLauncher
+}
