@@ -254,7 +254,7 @@ clangStdenv.mkDerivation {
     pushd "$out/opt/omnetpp" >/dev/null
 
     cp configure.user.dist configure.user
-    cat >> configure.user <<'EOF'
+    cat >> configure.user <<EOF
 
     # --- Declarative NixOS configuration ---
     PREFER_CLANG=yes
@@ -263,6 +263,9 @@ clangStdenv.mkDerivation {
     WITH_OSGEARTH=no
     WITH_PARSIM=yes
     USE_CCACHE_PREFIX=no
+    LDFLAGS="-L${pythonEnv}/lib -Wl,-rpath,${pythonEnv}/lib -Wl,-rpath,${lib.getLib elfutils}/lib"
+    OSG_CFLAGS="-I${lib.getDev openscenegraph}/include"
+    OSG_LIBS="-L${lib.getLib openscenegraph}/lib -Wl,-rpath,${lib.getLib openscenegraph}/lib -losg -losgDB -losgGA -losgViewer -losgUtil -lOpenThreads"
     EOF
 
     source ./setenv -q
@@ -314,6 +317,11 @@ clangStdenv.mkDerivation {
       makeWrapper "$prog" "$out/bin/$name" \
         "''${qtWrapperArgs[@]}" \
         --set OMNETPP_ROOT "$out/opt/omnetpp" \
+        --set __omnetpp_root_dir "$out/opt/omnetpp" \
+        --set OMNETPP_RELEASE "omnetpp-${version}" \
+        --prefix OMNETPP_IMAGE_PATH : "$out/opt/omnetpp/images" \
+        --set-default QT_SELECT "6" \
+        --set-default QT_LOGGING_RULES "*.warning=false;qt.qpa.*=false" \
         --prefix PATH : "$out/opt/omnetpp/bin:${lib.makeBinPath runtimeTools}" \
         --prefix PYTHONPATH : "$out/opt/omnetpp/python"
     done
@@ -330,6 +338,12 @@ clangStdenv.mkDerivation {
       --add-flags "$ide_bin" \
       "''${qtWrapperArgs[@]}" \
       --set OMNETPP_ROOT "$out/opt/omnetpp" \
+      --set __omnetpp_root_dir "$out/opt/omnetpp" \
+      --set OMNETPP_RELEASE "omnetpp-${version}" \
+      --prefix OMNETPP_IMAGE_PATH : "$out/opt/omnetpp/images" \
+      --set-default QT_SELECT "6" \
+      --set-default QT_LOGGING_RULES "*.warning=false;qt.qpa.*=false" \
+      --set-default LANG "en_US.UTF-8" \
       --set-default GDK_BACKEND "x11" \
       --set-default WEBKIT_DISABLE_DMABUF_RENDERER "1" \
       --prefix PATH : "$out/opt/omnetpp/bin:${lib.makeBinPath (runtimeTools ++ [ temurin-bin-21 ])}" \

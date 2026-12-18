@@ -104,12 +104,16 @@
 
       environment.sessionVariables = {
         OMNETPP_ROOT = "${omnetppPkg}/opt/omnetpp";
+        __omnetpp_root_dir = "${omnetppPkg}/opt/omnetpp";
+        OMNETPP_RELEASE = "omnetpp-${omnetppPkg.version}";
+        OMNETPP_IMAGE_PATH = "${omnetppPkg}/opt/omnetpp/images";
       };
 
       environment.systemPackages = [
         omnetppPkg
         omnetppSamples
         omnetppDesktop
+        pkgs.clangStdenv.cc
         pkgs.openmpi
         pkgs.lldb
       ];

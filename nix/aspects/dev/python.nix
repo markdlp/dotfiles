@@ -8,6 +8,60 @@
       uvPkg = pkgsUnstable.uv;
       marimoPkg = pkgsUnstable.python3Packages.marimo;
 
+      # Wrap Nix-packaged `marimo` so `--sandbox` / `--sandbox=uv` delegates to `uvx marimo`.
+      # Marimo 0.25+'s sandbox server (`launch_server`) passes `--python <sys.executable>` to
+      # `uv run --with marimo[lsp]`. If the outer CLI runs on Nix Python, its glibc interpreter
+      # bypasses `/lib64/ld-linux-x86-64.so.2` (`nix-ld`), causing PyPI manylinux wheels such as
+      # `pyzmq` to fail with `libstdc++.so.6: cannot open shared object file`. Running `--sandbox`
+      # via `uvx` keeps both the server and sandbox kernels on uv-managed standalone Pythons that
+      # use `nix-ld`, while non-sandbox invocations still use instant offline Nix Marimo.
+      marimoCli = pkgs.writeShellScriptBin "marimo" ''
+        set -euo pipefail
+
+        wants_uvx_sandbox() {
+          local use_uvx=0
+          while [[ $# -gt 0 ]]; do
+            case "$1" in
+              --)
+                break
+                ;;
+              --no-sandbox)
+                use_uvx=0
+                ;;
+              --sandbox=uv)
+                use_uvx=1
+                ;;
+              --sandbox=*)
+                use_uvx=0
+                ;;
+              --sandbox)
+                if [[ "''${2:-}" == "pixi" ]]; then
+                  use_uvx=0
+                  shift
+                else
+                  use_uvx=1
+                fi
+                ;;
+            esac
+            shift
+          done
+          [[ "$use_uvx" -eq 1 ]]
+        }
+
+        if wants_uvx_sandbox "$@"; then
+          export UV_PYTHON_PREFERENCE="''${UV_PYTHON_PREFERENCE:-managed}"
+          export UV_PYTHON_DOWNLOADS="''${UV_PYTHON_DOWNLOADS:-automatic}"
+          if [[ -z "''${NIX_LD:-}" && -e /run/current-system/sw/share/nix-ld/lib/ld.so ]]; then
+            export NIX_LD=/run/current-system/sw/share/nix-ld/lib/ld.so
+          fi
+          if [[ -z "''${NIX_LD_LIBRARY_PATH:-}" && -d /run/current-system/sw/share/nix-ld/lib ]]; then
+            export NIX_LD_LIBRARY_PATH=/run/current-system/sw/share/nix-ld/lib
+          fi
+          exec "${uvPkg}/bin/uvx" marimo "$@"
+        fi
+        exec "${marimoPkg}/bin/marimo" "$@"
+      '';
+
       mrm = pkgs.writeShellScriptBin "mrm" ''
         set -euo pipefail
 
@@ -16,7 +70,7 @@
         export PATH="$PATH:${
           lib.makeBinPath [
             uvPkg
-            marimoPkg
+            marimoCli
             pkgs.tmux
             pkgs.curl
             pkgs.iproute2
@@ -58,7 +112,7 @@
         extract_token_line() {
           [[ -f "$LOG_FILE" ]] || return 1
           sed -r 's/\x1B\[[0-9;?]*[ -/]*[@-~]//g' "$LOG_FILE" \
-            | grep -Eo 'https?://[^[:space:]]+\?access_token=[^[:space:]"'"'"'\)\]]+' \
+            | grep -Eo 'https?://[^[:space:]]+\?access_token=[^][:space:]"'"'"')]+' \
             | tail -n 1
         }
 
@@ -381,14 +435,17 @@ EOF
         fi
 
         # Choose execution mode: active venv/devenv > pyproject.toml > PEP 723 sandbox
+        # Sandbox modes launch via `uvx` so Marimo's server and kernels stay on uv-managed
+        # standalone Pythons (which use `/lib64/ld-linux-x86-64.so.2` / `nix-ld`) rather than
+        # Nix's Python (which bypasses `nix-ld` when loading PyPI wheels like `pyzmq`).
         MODE=""
         CMD=()
         if [[ "$SANDBOX_OVERRIDE" == "yes" ]]; then
           MODE="sandbox (forced)"
-          CMD=("marimo" "edit" "--sandbox")
+          CMD=("uvx" "marimo" "edit" "--sandbox")
         elif [[ "$SANDBOX_OVERRIDE" == "no" ]]; then
           MODE="direct (no-sandbox)"
-          CMD=("marimo" "edit")
+          CMD=("marimo" "edit" "--no-sandbox")
         elif [[ -n "''${VIRTUAL_ENV:-}" || -n "''${DEVENV_ROOT:-}" ]]; then
           if [[ -n "''${VIRTUAL_ENV:-}" && -x "$VIRTUAL_ENV/bin/marimo" ]]; then
             MODE="active-venv ($VIRTUAL_ENV)"
@@ -402,7 +459,7 @@ EOF
           CMD=("uv" "run" "--with" "marimo" "marimo" "edit")
         else
           MODE="sandbox (uv PEP 723)"
-          CMD=("marimo" "edit" "--sandbox")
+          CMD=("uvx" "marimo" "edit" "--sandbox")
         fi
 
         CMD+=("--headless" "--host" "$HOST" "--port" "$PORT")
@@ -429,6 +486,18 @@ EOF
           echo "set -uo pipefail"
           echo "export PATH=$(printf '%q' "$PATH")"
           echo "export PYTHONUNBUFFERED=1"
+          echo "export UV_PYTHON_PREFERENCE=$(printf '%q' "''${UV_PYTHON_PREFERENCE:-managed}")"
+          echo "export UV_PYTHON_DOWNLOADS=$(printf '%q' "''${UV_PYTHON_DOWNLOADS:-automatic}")"
+          if [[ -n "''${NIX_LD:-}" ]]; then
+            echo "export NIX_LD=$(printf '%q' "$NIX_LD")"
+          elif [[ -e /run/current-system/sw/share/nix-ld/lib/ld.so ]]; then
+            echo "export NIX_LD=/run/current-system/sw/share/nix-ld/lib/ld.so"
+          fi
+          if [[ -n "''${NIX_LD_LIBRARY_PATH:-}" ]]; then
+            echo "export NIX_LD_LIBRARY_PATH=$(printf '%q' "$NIX_LD_LIBRARY_PATH")"
+          elif [[ -d /run/current-system/sw/share/nix-ld/lib ]]; then
+            echo "export NIX_LD_LIBRARY_PATH=/run/current-system/sw/share/nix-ld/lib"
+          fi
           if [[ -n "''${UV_PROJECT_ENVIRONMENT:-}" ]]; then
             echo "export UV_PROJECT_ENVIRONMENT=$(printf '%q' "$UV_PROJECT_ENVIRONMENT")"
           fi
@@ -503,7 +572,7 @@ EOF
       # --- UV & MARIMO CLI ---
       environment.systemPackages = [
         uvPkg
-        marimoPkg
+        marimoCli
         mrm
       ];
 
