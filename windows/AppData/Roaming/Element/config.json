@@ -1,0 +1,16 @@
+{
+  "default_server_config": {
+    "m.homeserver": {
+      "base_url": "https://matrix-client.matrix.org",
+      "server_name": "matrix.org"
+    }
+  },
+  "disable_custom_urls": true,
+  "disable_guests": true,
+  "default_theme": "dark",
+  "setting_defaults": {
+    "use_system_theme": true,
+    "UIFeature.identityServer": false,
+    "UIFeature.urlPreviews": false
+  }
+}

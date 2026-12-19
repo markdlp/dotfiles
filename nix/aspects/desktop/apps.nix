@@ -20,6 +20,24 @@
       twine = pkgs.callPackage ../../pkgs/twine/package.nix { };
       vosviewer = pkgs.callPackage ../../pkgs/vosviewer/package.nix { };
       weka = pkgs.callPackage ../../pkgs/weka/package.nix { };
+
+      # Mirrors windows/AppData/Roaming/Element/config.json; update both when moving off matrix.org
+      elementConfig = builtins.toJSON {
+        default_server_config = {
+          "m.homeserver" = {
+            base_url = "https://matrix-client.matrix.org";
+            server_name = "matrix.org";
+          };
+        };
+        disable_custom_urls = true;
+        disable_guests = true;
+        default_theme = "dark";
+        setting_defaults = {
+          use_system_theme = true;
+          "UIFeature.identityServer" = false;
+          "UIFeature.urlPreviews" = false;
+        };
+      };
     in
     {
       # --- FIREFOX WITH PWA SUPPORT ---
@@ -153,6 +171,14 @@
         };
       };
 
+      # --- ELEMENT (MATRIX) DECLARATIVE CONFIG ---
+      environment.etc."xdg/Element/config.json".text = elementConfig;
+
+      systemd.user.tmpfiles.rules = [
+        "d %h/.config/Element 0755 - - -"
+        "L+ %h/.config/Element/config.json - - - - /etc/xdg/Element/config.json"
+      ];
+
       # --- GUI & DESKTOP APPLICATIONS ---
       environment.systemPackages = with pkgs; [
         # Editors
@@ -177,6 +203,8 @@
         transmission_4-gtk
         signal-desktop
         jami
+        pidgin
+        element-desktop
 
         # Productivity, Office & Knowledge
         obsidian
