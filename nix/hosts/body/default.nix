@@ -12,6 +12,7 @@
       config.flake.modules.nixos.core-mail
       config.flake.modules.nixos.desktop-gnome
       config.flake.modules.nixos.desktop-apps
+      config.flake.modules.nixos.desktop-audio
       config.flake.modules.nixos.desktop-kitty
       config.flake.modules.nixos.desktop-openspace
       config.flake.modules.nixos.desktop-mbse

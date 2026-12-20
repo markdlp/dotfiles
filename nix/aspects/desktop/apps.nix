@@ -231,6 +231,11 @@
         chuffed
         praat
         logisim-evolution
+        jflap
+        workcraft
+        graphviz
+        xdot
+        tikzit
         stellarium
         sweethome3d.application
         elan

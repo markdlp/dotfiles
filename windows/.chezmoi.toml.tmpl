@@ -1,3 +1,5 @@
+sourceDir = {{ .chezmoi.workingTree | quote }}
+
 [interpreters.ps1]
 command = "powershell"
 args = ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"]
