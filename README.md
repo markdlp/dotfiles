@@ -19,10 +19,10 @@ Architecture internals, hardware notes, sandboxed workflows, and exhaustive shor
 | Guide | Contents |
 | :--- | :--- |
 | [`nix/doc/architecture.md`](nix/doc/architecture.md) | Dendritic `flake-parts` + `import-tree` pattern, channel strategy (`nixos-26.05` vs `unstable`), binary caches, Aspect-to-Host matrix, and host hardware quirks |
-| [`nix/doc/deployments-and-secrets.md`](nix/doc/deployments-and-secrets.md) | Why `--sudo` avoids `libgit2` error 7, `aarch64` QEMU `binfmt` cross-building, `nixos-rebuild` flags, OpenSSH `Match exec` SecretSpec wiring, and mDNS troubleshooting |
+| [`nix/doc/deployments-and-secrets.md`](nix/doc/deployments-and-secrets.md) | Why `--sudo` avoids `libgit2` error 7, `aarch64` QEMU `binfmt` cross-building, `nixos-rebuild` flags, `wsl --mount` cross-OS `body` access for out-of-tree `waist` rebuilds, OpenSSH `Match exec` SecretSpec wiring, and mDNS troubleshooting |
 | [`nix/doc/terminal-stack.md`](nix/doc/terminal-stack.md) | Complete per-tool Kitty, Tmux, and Zsh keybinding tables, plus `job-run`, `tmux-sessionizer`, smart `kitten ssh`, `kitty-scrollback-pager`, and OSC 52 internals |
 | [`nix/doc/workstation-and-sandboxes.md`](nix/doc/workstation-and-sandboxes.md) | Bubblewrap-isolated MBSE suite (`capella`, `capella-online`, `scram`, `mbse-shell`), Whonix/KVM (`NixVirt`), NVIDIA PRIME offload, custom packages, and desktop hooks |
-| [`nix/doc/maintenance-and-sync.md`](nix/doc/maintenance-and-sync.md) | Housekeeping & `.desktop` audit internals, backup snapshots, and dual-boot Minecraft instance sync (`ATLauncher` ↔ `PrismLauncher`) |
+| [`nix/doc/maintenance-and-sync.md`](nix/doc/maintenance-and-sync.md) | Housekeeping & `.desktop` audit internals, backup snapshots, dual-boot Minecraft instance sync (`ATLauncher` ↔ `PrismLauncher`), and `waist` native `systemd` inspection & non-rebuild reactivation playbook |
 
 ---
 

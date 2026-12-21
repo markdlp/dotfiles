@@ -182,9 +182,65 @@ sudo dust -d 2 /mnt/data
 ```
 
 > [!NOTE]
-> `stirling-pdf.service` and `stirling-pdf-proxy.service` are **supposed** to be `inactive (dead)` (or absent from `list-units` before first wake) when idle — `systemd-socket-proxyd` stops them after 15 minutes of inactivity (`StopWhenUnneeded = true`) to reclaim up to 900 MB of RAM. Verify that `stirling-pdf-proxy.socket` is `active (listening)` on `:8080`.
+> - On-demand socket-proxied backends are **supposed** to be `inactive (dead)` (or absent from `list-units` before first wake) when idle: `stirling-pdf.service` / `stirling-pdf-proxy.service` stop after 15 minutes idle (`stirling-pdf-proxy.socket` `:8080`), and `marimo.service` / `marimo-proxy.service` stop after 30 minutes idle (`marimo-proxy.socket` `:2718`, once deployed). Verify their `.socket` units are `active (listening)`. Timer-driven `Type=oneshot` units (such as `mail-queue-dispatch.service` behind `mail-queue-dispatch.timer`) are likewise expected to be `inactive (dead)` between runs.
+> - `systemctl --failed` alone does **not** catch always-on daemons that systemd stopped cleanly (`SIGTERM` → `inactive (dead)`, `Result=success`), such as after a transient `/mnt/data` USB disconnect on `RequiresMountsFor=/mnt/data`. Use the boot-enabled daemon audit in Section 3.4 below.
 
-### 3.4 Per-Service Inspection & Live Probes
+### 3.4 Auditing & Reactivating Stopped Services (Without Rebuilding)
+
+Use in-place `systemctl start` rather than `nixos-rebuild switch` when bringing stopped services back online:
+- **Idempotent on active services**: `systemctl start` is a no-op for units that are already running (unlike `restart`), so active daemons keep their PID and state.
+- **Preserves out-of-tree services**: Leaves `/nix/var/nix/profiles/system` untouched, keeping services deployed from another host (such as `40c3` / `ticket-monitor.service` built from `body`) running without needing to boot or mount `body`.
+- **Keeps on-demand backends asleep**: Socket-activated backends (`stirling-pdf.service`, `marimo.service`, both with `wantedBy = [ ]`) stay at `0 MB` idle RAM while their `.socket` listeners and `.timer` units are ensured active.
+
+*(If you actually need to run `nixos-rebuild switch` for `waist` from Windows/WSL while preserving out-of-tree modules stored on `body`, see [`deployments-and-secrets.md`](./deployments-and-secrets.md#rebuilding-waist-from-windowswsl-with-out-of-tree-modules-on-body).)*
+
+#### 1. Audit Stopped Boot-Enabled Daemons
+
+This checks every service enabled in `/etc/systemd/system/*.target.wants/` while skipping `Type=oneshot` units. It covers both dotfiles-managed services and out-of-tree units (like `ticket-monitor.service`) without falsely flagging on-demand (`wantedBy = [ ]`) backends.
+
+- **From Zsh (`wsl`, `body`, or directly on `waist`)**:
+  ```zsh
+  ssh waist.local 'for u in /etc/systemd/system/*.target.wants/*.service(N); do unit="${u:t}"; [ "$(systemctl show -p Type --value "$unit")" = "oneshot" ] && continue; state="$(systemctl is-active "$unit")"; [ "$state" = "active" ] || echo "INACTIVE: $unit ($state)"; done'
+  ```
+- **From Windows PowerShell** *(keep single quotes `'...'` so PowerShell does not expand `$` locally)*:
+  ```powershell
+  ssh myWaist 'for u in /etc/systemd/system/*.target.wants/*.service(N); do unit="${u:t}"; [ "$(systemctl show -p Type --value "$unit")" = "oneshot" ] && continue; state="$(systemctl is-active "$unit")"; [ "$state" = "active" ] || echo "INACTIVE: $unit ($state)"; done'
+  ```
+
+#### 2. Reactivate All Stopped Services In-Place
+
+First confirm `/mnt/data` is mounted (`ssh myWaist 'findmnt /mnt/data'`), then converge the system targets (`sudo systemctl start multi-user.target sockets.target timers.target` starts any stopped `Wants=` services, sockets, and timers without restarting already-active units):
+
+- **From Zsh (`wsl` / `body`)**:
+  ```zsh
+  ssh waist.local 'sudo systemctl start multi-user.target sockets.target timers.target'
+  ```
+- **From Windows PowerShell**:
+  ```powershell
+  ssh myWaist 'sudo systemctl start multi-user.target sockets.target timers.target'
+  ```
+- **Fallback (explicit per-unit sweep for stopped boot-enabled daemons)**:
+  ```powershell
+  ssh myWaist 'for u in /etc/systemd/system/*.target.wants/*.service(N); do unit="${u:t}"; [ "$(systemctl show -p Type --value "$unit")" = "oneshot" ] && continue; [ "$(systemctl is-active "$unit")" = "active" ] || sudo systemctl start "$unit"; done; sudo systemctl start sockets.target timers.target'
+  ```
+- **Targeted start** (when you only want specific units):
+  ```zsh
+  sudo systemctl start actual.service linkwarden-worker.service mealie.service openbooks.service
+  ```
+
+*(If SSH keys are not on disk, wrap the Zsh command with `BW_SESSION=$(bw unlock --raw) secretspec run -f ~/dotfiles/secretspec.toml -S waist -- ...`.)*
+
+#### 3. Passive Post-Start Verification
+
+Avoid probing `:8080` or `:2718` during routine checks so `stirling-pdf.service` and `marimo.service` stay asleep:
+
+```powershell
+ssh myWaist 'systemctl --failed --no-pager; curl -sSI --max-time 5 http://127.0.0.1:3000 | head -n 1; curl -ksSI --max-time 5 https://127.0.0.1:5006 | head -n 1; curl -sf --max-time 5 http://127.0.0.1:9925/api/app/about | head -c 160; echo; curl -sSI --max-time 5 http://127.0.0.1:8090 | head -n 1; curl -sf --max-time 5 http://127.0.0.1:2586/v1/health; echo; systemctl is-active stirling-pdf-proxy.socket stirling-pdf.service mail-queue-dispatch.timer'
+```
+
+*(Note: Use bare `echo` rather than `echo ""` or `printf "\n"` inside Windows OpenSSH single-quoted commands, as `ssh.exe` strips inner double quotes and backslashes. Mealie can take 5–15 s after `start` to finish warming up on the Pi 4.)*
+
+### 3.5 Per-Service Inspection & Live Probes
 
 #### Linkwarden (`linkwarden` + `linkwarden-worker`)
 Custom `aarch64` build in [`packages/linkwarden.nix`](../packages/linkwarden.nix) (uses cached `pkgs.chromium` for archiving, runs `prisma migrate deploy` on web startup, `MAX_WORKERS=1`), backed by local PostgreSQL and `sops-nix` (`linkwarden_nextauth_secret` in [`hosts/waist/secrets.yaml`](../hosts/waist/secrets.yaml)):
@@ -266,11 +322,12 @@ curl -sSI http://127.0.0.1:8090 | head -n 5
 sudo ls -la /mnt/data/openbooks/books
 ```
 
-### 3.5 Common Failure Modes & Recovery
+### 3.6 Common Failure Modes & Recovery
 
 | Symptom | Likely Cause | Diagnostic / Recovery |
 | :--- | :--- | :--- |
 | Multiple services report `dependency` / refused start | External USB drive `WAIST_DATA` failed to mount at `/mnt/data` (`RequiresMountsFor=/mnt/data`) | Run `findmnt /mnt/data` and `lsblk -f`; remount with `sudo mount /mnt/data`, then restart affected units. |
+| Always-on services are `inactive (dead)` with `Result=success` (`systemctl --failed` shows `0` units) | Transient USB disconnect/re-enumeration (e.g. `WAIST_DATA` dropped `/dev/sda1` and reappeared as `/dev/sdb1`) triggered `RequiresMountsFor=/mnt/data` to cleanly stop dependents with `SIGTERM`; remounting does not auto-start them | Confirm with `journalctl -k -g "usb|EXT4-fs" --no-pager` and `findmnt /mnt/data`, then reactivate all stopped units in-place via Section 3.4 (`sudo systemctl start multi-user.target sockets.target timers.target`). |
 | Service restarts with `Result=oom-kill` (`status=9/KILL`) | Hit cgroup `MemoryMax` (most common on `linkwarden-worker` Chromium spikes or `stirling-pdf` large OCR jobs) | Confirm via `systemctl show <unit> -p Result,OOMPolicy,MemoryPeak` and `journalctl -k -g oom`. Check `zramctl` and raise `MemoryHigh`/`MemoryMax` in the service aspect if recurring. |
 | `stirling-pdf` times out on first request | Cold JVM boot exceeded client timeout or `TimeoutStartSec=150s` under CPU/RAM contention | Watch `journalctl -u stirling-pdf -f`; retry once `/api/v1/info/status` returns `UP`. |
 | `actual.service` exits immediately on start | Missing or unreadable `/mnt/data/actual/selfhost.{key,crt}` for user `actual` | Check `journalctl -u actual -n 30` and ensure `actual:actual` can read both files (`0640` / `0600`). |

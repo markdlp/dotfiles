@@ -74,6 +74,46 @@ sequenceDiagram
   nix flake update llm-agents --flake ~/dotfiles/nix
   ```
 
+### Rebuilding `waist` from Windows/WSL With Out-of-Tree Modules on `body`
+
+If `waist` currently runs an extra service deployed from `body` that is **not** declared in your Windows/WSL `~/dotfiles` checkout (for example `40c3` / `ticket-monitor.service`, whose runtime env file `/root/ticket-monitor.env` already resides on `waist`), running `nixos-rebuild switch --flake ~/dotfiles/nix#waist` from WSL will deactivate and remove that unit. For simply restarting stopped services without rebuilding, use Section 3.4 of [`maintenance-and-sync.md`](./maintenance-and-sync.md#34-auditing--reactivating-stopped-services-without-rebuilding) instead.
+
+When you *do* need a full rebuild from Windows without booting into `body`:
+
+1. **Pre-flight drift check** — compare active units and preview what a switch would stop:
+   ```zsh
+   nixos-rebuild dry-activate --flake ~/dotfiles/nix#waist --target-host waist.local --sudo
+   ssh waist.local 'ls /etc/systemd/system/multi-user.target.wants'
+   ```
+2. **Attach `body`'s disk from an elevated (Administrator) Windows PowerShell**:
+   ```powershell
+   # Identify disk number and Linux GPT partition ({0fc63daf-8483-4772-8e79-3d69d8477de4})
+   Get-CimInstance Win32_DiskDrive | Select-Object DeviceID, Model, Size, Partitions | Format-Table -AutoSize
+   Get-Partition | Select-Object DiskNumber, PartitionNumber, DriveLetter, Size, Type, GptType | Format-Table -AutoSize
+
+   # Recommended: attach bare so you can mount read-only inside WSL without dirtying the ext4 journal
+   wsl --mount \\.\PhysicalDrive<N> --bare
+   ```
+   *(Single-command alternative if you prefer WSL to auto-mount at `/mnt/wsl/body`: `wsl --mount \\.\PhysicalDrive<N> --partition <P> --type ext4 --name body`.)*
+3. **Mount `body`'s root ext4 partition read-only inside NixOS-WSL** *(UUID `8a9f121f-7caa-4d18-a0fb-3e06fb3f4a18` from [`hosts/body/hardware-configuration.nix`](../hosts/body/hardware-configuration.nix); `cryptsetup` and `lvm2` are preinstalled in [`aspects/wsl/default.nix`](../aspects/wsl/default.nix))*:
+   ```zsh
+   lsblk -f
+   sudo mkdir -p /mnt/wsl/body
+   sudo mount -o ro /dev/disk/by-uuid/8a9f121f-7caa-4d18-a0fb-3e06fb3f4a18 /mnt/wsl/body
+   ls -la /mnt/wsl/body/home/mark
+   ```
+4. **Integrate the module, re-verify with `dry-activate`, and deploy**:
+   - Copy or import the service module / flake input from `/mnt/wsl/body/home/mark/...` into WSL's `~/dotfiles` and run `jj status` so colocated Git tracks any new `.nix` files for flake evaluation.
+   - Re-run `nixos-rebuild dry-activate --flake ~/dotfiles/nix#waist --target-host waist.local --sudo` and confirm `ticket-monitor.service` (or other out-of-tree units) is no longer listed under `would stop the following units:`.
+   - Deploy with `nixos-rebuild switch --flake ~/dotfiles/nix#waist --target-host waist.local --sudo`.
+5. **Cleanly detach before rebooting into bare-metal `body`**:
+   ```zsh
+   sudo umount /mnt/wsl/body
+   ```
+   ```powershell
+   wsl --unmount \\.\PhysicalDrive<N>
+   ```
+
 ---
 
 ## 3. SecretSpec + Bitwarden Ephemeral SSH Architecture
