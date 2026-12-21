@@ -21,3 +21,9 @@ $omnetppLauncher = Join-Path $PSScriptRoot "omnetpp.ps1"
 if (Test-Path $omnetppLauncher) {
     . $omnetppLauncher
 }
+
+# --- Bare-Metal NixOS (`body`) Disk Mount Helper (`body`) ---
+$bodyMountLauncher = Join-Path $PSScriptRoot "body-mount.ps1"
+if (Test-Path $bodyMountLauncher) {
+    . $bodyMountLauncher
+}

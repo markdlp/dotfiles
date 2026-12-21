@@ -82,10 +82,50 @@ opp code
 opp run opp_run -v
 ```
 
+### 4. Bare-Metal NixOS (`body`) Disk Mount Helper (`body`)
+
+`windows/readonly_Documents/PowerShell/body-mount.ps1` (dot-sourced from `Microsoft.PowerShell_profile.ps1`, also directly runnable via `-File`) attaches the physical disk hosting bare-metal NixOS **`body`** (root ext4 UUID `8a9f121f-7caa-4d18-a0fb-3e06fb3f4a18`) to NixOS-WSL (`nixos`) at `/mnt/wsl/body` (`\\wsl.localhost\nixos\mnt\wsl\body`). It auto-detects non-boot, non-USB GPT disks carrying a Linux filesystem partition (`{0fc63daf-8483-4772-8e79-3d69d8477de4}`), self-elevates via UAC only when `wsl --mount` / `wsl --unmount` or Task Scheduler registration needs Administrator rights, and mounts **read-only (`ro,noload`) by default**:
+
+```powershell
+# Mount read-only (bare attach + mount -o ro,noload) or explicitly read-write
+body mount
+body mount -ReadWrite
+
+# Inspect mount state, tracked PhysicalDrive, Windows UNC path, and autostart status
+body status
+
+# Jump into a NixOS Zsh shell or File Explorer (auto-mounts read-only if needed)
+body shell                # opens /mnt/wsl/body/home/mark
+body shell /              # opens /mnt/wsl/body
+body open                 # opens \\wsl.localhost\nixos\mnt\wsl\body\home\mark
+body path home/mark       # prints UNC path (no side effects)
+
+# Sync, unmount inside WSL, and cleanly detach before rebooting into bare-metal body
+body unmount
+
+# Optional: toggle elevated Windows Logon Scheduled Task ('MountBodyDiskInWSL')
+body autostart status
+body autostart enable
+body autostart disable
+body logs                 # view %LOCALAPPDATA%\body-mount\last-run.log
+```
+
+PowerShell verb aliases (`Mount-BodyDisk`, `Dismount-BodyDisk`, `Get-BodyDiskStatus`) are also exported. Override defaults via `$env:BODY_WSL_DISTRO`, `$env:BODY_ROOT_UUID`, `$env:BODY_MOUNT_POINT`, `$env:BODY_PHYSICAL_DRIVE`, `$env:BODY_DISK_SERIAL`, or `$env:BODY_AUTOSTART_TASK`.
+
+> **Safety notes:**
+> - **Default read-only (`ro,noload`)** prevents modifying the ext4 journal from WSL while dual-booting.
+> - Always run `body unmount` before rebooting back into bare-metal `body` (especially after `-ReadWrite`).
+> - Attached disk metadata is persisted to `%LOCALAPPDATA%\body-mount\state.json` so `body unmount` knows which `\\.\PHYSICALDRIVE<N>` to detach even while Windows marks it `Offline`.
+
 ---
 
 ## Maintenance & Notes
 
+- **FUTO Notes LAN Sync**:
+  - **Windows 11**: FUTO Notes is not published on `winget`. Install the signed per-user auto-updating installer (`FUTO-Notes-2.0.8-x64-setup.exe`) directly from [notes.futo.tech](https://notes.futo.tech).
+  - **Android**: Install from Google Play or the release APK at [notes.futo.tech](https://notes.futo.tech). If `.local` mDNS fails to resolve on Android, assign `waist` a DHCP reservation on your router and use `http://<waist-lan-ip>:3005` instead.
+  - **Dual-boot folder separation**: Keep separate native local vaults on Windows and NixOS (`body`, installed declaratively via `nix/pkgs/futo-notes/package.nix`) rather than sharing an NTFS folder; point **Settings → Self-hosted sync** on every device to `http://waist.local:3005` with the `futo_notes_password` configured on `waist`.
+  - **NixOS + NVIDIA fallback**: If the Linux WebKitGTK Tauri window ever renders blank on `body`, launch with `FUTO_NOTES_SOFTWARE_RENDER=1 futo-notes`.
 - **WSL Python & cache housekeeping** (inside NixOS-WSL):
   ```zsh
   uv python upgrade

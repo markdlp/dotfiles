@@ -80,6 +80,9 @@ If `waist` currently runs an extra service deployed from `body` that is **not** 
 
 When you *do* need a full rebuild from Windows without booting into `body`:
 
+> [!TIP]
+> **Automated PowerShell helper**: From Windows PowerShell (after `chezmoi apply`), you can replace steps 2, 3, and 5 below with **`body mount`** (bare attach + `mount -o ro,noload` at `/mnt/wsl/body`, accessible at `\\wsl.localhost\nixos\mnt\wsl\body`), **`body shell`** / **`body status`**, and **`body unmount`** (sync + unmount + detach). See [`windows/readonly_Documents/PowerShell/body-mount.ps1`](../../windows/readonly_Documents/PowerShell/body-mount.ps1) and [`windows/README.md`](../../windows/README.md). The manual steps remain below as a low-level reference.
+
 1. **Pre-flight drift check** — compare active units and preview what a switch would stop:
    ```zsh
    nixos-rebuild dry-activate --flake ~/dotfiles/nix#waist --target-host waist.local --sudo

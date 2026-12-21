@@ -21,6 +21,7 @@
       config.flake.modules.nixos.services-linkwarden
       config.flake.modules.nixos.services-actual
       config.flake.modules.nixos.services-marimo
+      config.flake.modules.nixos.services-futo-notes
 
       # Host-specific settings
       (

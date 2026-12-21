@@ -70,6 +70,7 @@ flowchart LR
 | `virtualisation-docker` | [`aspects/virtualisation/docker.nix`](../aspects/virtualisation/docker.nix) | ✔ | ✔ | —* | Docker daemon with CDI enabled, `nftables`, auto-enables `nvidia-container-toolkit` when NVIDIA driver is active |
 | `virtualisation-libvirt` | [`aspects/virtualisation/libvirt.nix`](../aspects/virtualisation/libvirt.nix) | ✔ | — | — | `NixVirt`, QEMU/KVM, `swtpm`, `virt-manager`, `dnsmasq` |
 | `services-ntfy` | [`aspects/services/ntfy.nix`](../aspects/services/ntfy.nix) | — | ✔ | — | LAN `ntfy-sh` push notification server (`http://waist.local:2586`), open `read-write` topics, batched SQLite cache & 512 MB attachment cap |
+| `services-futo-notes` | [`aspects/services/futo-notes.nix`](../aspects/services/futo-notes.nix) | — | ✔ | — | LAN `futo-notes-server` E2EE sync server (`http://waist.local:3005`), shared PostgreSQL 16 (`futo_notes`) + `/mnt/data/futo-notes/blobs`, `sops-nix` password |
 | `services-marimo` | [`aspects/services/marimo.nix`](../aspects/services/marimo.nix) | — | ✔ | — | On-demand Marimo reactive notebook (`http://waist.local:2718`, `systemd-socket-proxyd` `30m` idle sleep), `sops-nix` token auth, OpenBLAS NumPy/SciPy + RTL-SDR (`pyrtlsdr`) |
 | `dev-antigravity` | [`aspects/dev/antigravity.nix`](../aspects/dev/antigravity.nix) | ✔ | — | ✔ | `antigravity-cli` (`agy`), `antigravity-hub`, `antigravity-ide-fhs`, Numtide binary cache |
 | `dev-c` | [`aspects/dev/c.nix`](../aspects/dev/c.nix) | ✔ | — | ✔ | `gnumake`, `clang-tools`, `universal-ctags`, `bear`, `gdb` |

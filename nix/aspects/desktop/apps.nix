@@ -17,6 +17,7 @@
       };
       openrocket = pkgs.callPackage ../../pkgs/openrocket/package.nix { };
       handy = pkgs.callPackage ../../pkgs/handy/package.nix { };
+      futo-notes = pkgs.callPackage ../../pkgs/futo-notes/package.nix { };
       twine = pkgs.callPackage ../../pkgs/twine/package.nix { };
       vosviewer = pkgs.callPackage ../../pkgs/vosviewer/package.nix { };
       weka = pkgs.callPackage ../../pkgs/weka/package.nix { };
@@ -209,6 +210,7 @@
         # Productivity, Office & Knowledge
         obsidian
         appflowy
+        futo-notes
         localsend
         pkgsUnstable.zotero
         libreoffice-qt

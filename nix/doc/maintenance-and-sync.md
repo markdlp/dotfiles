@@ -137,13 +137,14 @@ Both scripts implement identical timestamp-based reconciliation (`2s` FAT/NTFS m
 | **Mealie** ([`mealie.nix`](../aspects/services/mealie.nix)) | `mealie.service` | `http://waist.local:9925` | Always-on | `/mnt/data/mealie` (SQLite) | `300M` / `512M` |
 | **Actual Budget** ([`actual.nix`](../aspects/services/actual.nix)) | `actual.service` | `https://waist.local:5006` *(TLS)* | Always-on | `/mnt/data/actual/{server-files,user-files}` + `selfhost.{crt,key}` | `192M` / `384M` |
 | **OpenBooks** ([`openbooks.nix`](../aspects/services/openbooks.nix)) | `openbooks.service` | `http://waist.local:8090` | Always-on | `/mnt/data/openbooks` (`books/`) | `128M` / `256M` |
+| **FUTO Notes** ([`futo-notes.nix`](../aspects/services/futo-notes.nix)) | `futo-notes.service` | `http://waist.local:3005` | Always-on | `/mnt/data/futo-notes/blobs` + PostgreSQL (`futo_notes`) | `128M` / `256M` |
 | **Stirling-PDF** ([`stirling-pdf.nix`](../aspects/services/stirling-pdf.nix)) | `stirling-pdf-proxy.socket`, `stirling-pdf-proxy.service`, `stirling-pdf.service` | `http://waist.local:8080` → `127.0.0.1:18080` | **On-demand** (`15m` idle sleep) | `/mnt/data/stirling-pdf/{configs,pipeline,tessdata}` | `640M` / `900M` (`-Xmx512m`) |
 
 ### 3.2 Docker → Systemd Quick Reference
 
 | Old Docker Command | Native NixOS / Systemd Equivalent on `waist` |
 | :--- | :--- |
-| `docker ps -a` | `systemctl list-units --all postgresql.service linkwarden.service linkwarden-worker.service mealie.service actual.service openbooks.service 'stirling-pdf*'` |
+| `docker ps -a` | `systemctl list-units --all postgresql.service linkwarden.service linkwarden-worker.service mealie.service actual.service openbooks.service futo-notes.service 'stirling-pdf*'` |
 | `docker logs -f --tail 100 <svc>` | `journalctl -u <unit> -n 100 -f` |
 | `docker stats` | `systemd-cgtop --order=memory` *(or `btop`)* |
 | `docker inspect <svc>` | `systemctl cat <unit>` *(effective unit)* / `systemctl show <unit> -p ActiveState,SubState,Result,MemoryCurrent,MemoryHigh,MemoryMax` |
@@ -163,10 +164,10 @@ systemctl --failed
 systemctl list-units --all \
   postgresql.service \
   linkwarden.service linkwarden-worker.service \
-  mealie.service actual.service openbooks.service \
+  mealie.service actual.service openbooks.service futo-notes.service \
   stirling-pdf-proxy.socket stirling-pdf-proxy.service stirling-pdf.service
 
-# 3. Verify listening TCP sockets (expect 3000, 5006, 8080 [systemd], 8090, 9925)
+# 3. Verify listening TCP sockets (expect 3000, 3005, 5006, 8080 [systemd], 8090, 9925)
 sudo ss -tlnp
 
 # 4. Check RAM, zram swap, per-service cgroup memory usage, and kernel OOM kills
@@ -177,7 +178,7 @@ journalctl -k -g "oom|Out of memory" --no-pager
 # 5. Confirm /mnt/data (WAIST_DATA USB drive) is mounted, has free space, and intact ownership
 findmnt /mnt/data
 duf --only local
-sudo ls -ld /mnt/data/{postgresql,linkwarden,mealie,actual,openbooks,stirling-pdf}
+sudo ls -ld /mnt/data/{postgresql,linkwarden,mealie,actual,openbooks,futo-notes,stirling-pdf}
 sudo dust -d 2 /mnt/data
 ```
 
@@ -235,7 +236,7 @@ First confirm `/mnt/data` is mounted (`ssh myWaist 'findmnt /mnt/data'`), then c
 Avoid probing `:8080` or `:2718` during routine checks so `stirling-pdf.service` and `marimo.service` stay asleep:
 
 ```powershell
-ssh myWaist 'systemctl --failed --no-pager; curl -sSI --max-time 5 http://127.0.0.1:3000 | head -n 1; curl -ksSI --max-time 5 https://127.0.0.1:5006 | head -n 1; curl -sf --max-time 5 http://127.0.0.1:9925/api/app/about | head -c 160; echo; curl -sSI --max-time 5 http://127.0.0.1:8090 | head -n 1; curl -sf --max-time 5 http://127.0.0.1:2586/v1/health; echo; systemctl is-active stirling-pdf-proxy.socket stirling-pdf.service mail-queue-dispatch.timer'
+ssh myWaist 'systemctl --failed --no-pager; curl -sSI --max-time 5 http://127.0.0.1:3000 | head -n 1; curl -sf --max-time 5 http://127.0.0.1:3005/health; echo; curl -ksSI --max-time 5 https://127.0.0.1:5006 | head -n 1; curl -sf --max-time 5 http://127.0.0.1:9925/api/app/about | head -c 160; echo; curl -sSI --max-time 5 http://127.0.0.1:8090 | head -n 1; curl -sf --max-time 5 http://127.0.0.1:2586/v1/health; echo; systemctl is-active stirling-pdf-proxy.socket stirling-pdf.service mail-queue-dispatch.timer'
 ```
 
 *(Note: Use bare `echo` rather than `echo ""` or `printf "\n"` inside Windows OpenSSH single-quoted commands, as `ssh.exe` strips inner double quotes and backslashes. Mealie can take 5–15 s after `start` to finish warming up on the Pi 4.)*
@@ -321,6 +322,26 @@ journalctl -u openbooks -n 50 --no-pager
 curl -sSI http://127.0.0.1:8090 | head -n 5
 sudo ls -la /mnt/data/openbooks/books
 ```
+
+#### FUTO Notes (`futo-notes`)
+Static Go release binary (`v0.8.1`, `arm64`) in [`pkgs/futo-notes-server/package.nix`](../pkgs/futo-notes-server/package.nix), backed by the shared PostgreSQL 16 cluster (`futo_notes` DB via Unix socket peer auth, `DB_POOL_MAX=5`), encrypted blobs at `/mnt/data/futo-notes/blobs`, and `sops-nix` (`futo_notes_password` in [`hosts/waist/secrets.yaml`](../hosts/waist/secrets.yaml) rendered into `/run/secrets/rendered/futo-notes.env`):
+
+```zsh
+# Status, logs, and health probe
+systemctl status futo-notes --no-pager
+journalctl -u futo-notes -n 50 --no-pager
+curl -sf http://127.0.0.1:3005/health
+
+# Verify rendered SOPS env file exists with correct ownership (0400 futo_notes:futo_notes) without printing it
+sudo ls -la /run/secrets/rendered/futo-notes.env
+
+# Inspect PostgreSQL tables and encrypted blob storage on /mnt/data
+sudo -u postgres psql -d futo_notes -c "\dt"
+sudo dust -d 2 /mnt/data/futo-notes/blobs
+```
+
+> [!NOTE]
+> Before deploying `services-futo-notes` for the first time, add `futo_notes_password` to `nix/hosts/waist/secrets.yaml` using `sops nix/hosts/waist/secrets.yaml` from `body` or `waist` (the hosts holding the matching age keys in [`.sops.yaml`](../../.sops.yaml)).
 
 ### 3.6 Common Failure Modes & Recovery
 
