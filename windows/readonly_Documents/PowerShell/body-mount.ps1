@@ -521,8 +521,11 @@ function script:Assert-NotSystemDisk {
     param([Parameter(Mandatory)][int]$DiskNumber)
 
     $disk = Get-Disk -Number $DiskNumber -ErrorAction Stop
-    if ($disk.IsBoot -or $disk.IsSystem) {
-        throw "Refusing to operate on disk $DiskNumber ($($disk.FriendlyName)): it is marked as a Windows boot/system disk."
+    # On dual-boot UEFI machines where body's ESP (systemd-boot) chainloads Windows,
+    # Windows marks body's disk as IsSystem=$true and the Windows OS disk (C:) as IsBoot=$true.
+    # Blocking IsBoot plus the Windows system drive letter protects Windows without excluding body.
+    if ($disk.IsBoot) {
+        throw "Refusing to operate on disk $DiskNumber ($($disk.FriendlyName)): it is marked as the Windows boot/OS disk."
     }
 
     $sysDriveLetter = $env:SystemDrive ? $env:SystemDrive.Substring(0, 1).ToUpperInvariant() : 'C'
@@ -571,7 +574,7 @@ function script:Find-BodyPhysicalDrive {
         return ConvertTo-BodyDiskInfo -Disk $disk
     }
 
-    $allNonBoot = @(Get-Disk -ErrorAction Stop | Where-Object { -not $_.IsBoot -and -not $_.IsSystem })
+    $allNonBoot = @(Get-Disk -ErrorAction Stop | Where-Object { -not $_.IsBoot })
 
     if ($script:BodyConfig.DiskSerial) {
         $wantedSerial  = $script:BodyConfig.DiskSerial.Trim()
@@ -616,9 +619,11 @@ function script:Find-BodyPhysicalDrive {
             return ConvertTo-BodyDiskInfo -Disk (Assert-NotSystemDisk -DiskNumber $offline[0].Number)
         }
 
-        $available = ($allNonBoot.Count -gt 0)
-            ? (($allNonBoot | ForEach-Object { "  - $(Format-BodyDiskSummary -Disk $_)" }) -join "`n")
-            : '  (none found)'
+        $available = if ($allNonBoot.Count -gt 0) {
+            ($allNonBoot | ForEach-Object { "  - $(Format-BodyDiskSummary -Disk $_)" }) -join "`n"
+        } else {
+            '  (none found)'
+        }
         throw "Could not auto-detect a non-boot disk with a Linux GPT partition ($linuxGuid). Specify -PhysicalDrive or set `$env:BODY_DISK_SERIAL.`nNon-boot disks:`n$available"
     }
 
@@ -892,7 +897,7 @@ function script:Invoke-BodyUnmount {
         }
     } else {
         try {
-            $offline = @(Get-Disk -ErrorAction Stop | Where-Object { (-not $_.IsBoot) -and (-not $_.IsSystem) -and ($_.IsOffline -or "$($_.OperationalStatus)" -eq 'Offline') })
+            $offline = @(Get-Disk -ErrorAction Stop | Where-Object { (-not $_.IsBoot) -and ($_.IsOffline -or "$($_.OperationalStatus)" -eq 'Offline') })
             if ($offline.Count -eq 1) {
                 $targetDrive = "\\.\PHYSICALDRIVE$($offline[0].Number)"
             }
