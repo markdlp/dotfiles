@@ -631,6 +631,62 @@ function script:Find-BodyPhysicalDrive {
     throw "Multiple non-boot disks contain Linux GPT partitions. Specify -PhysicalDrive or set `$env:BODY_DISK_SERIAL:`n$candidateList"
 }
 
+function script:Get-BodyWindowsBcdHivePath {
+    try {
+        $hives = Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\hivelist' -ErrorAction Stop
+        $prop  = $hives.PSObject.Properties | Where-Object { $_.Name -eq '\REGISTRY\MACHINE\BCD00000000' } | Select-Object -First 1
+        return ($prop -and $prop.Value) ? "$($prop.Value)".Trim([char]0, ' ', "`t", "`r", "`n") : ''
+    } catch {
+        return ''
+    }
+}
+
+function script:Get-BodyDiskLockInfo {
+    param([AllowEmptyString()][string]$ExplicitDrive = '')
+
+    try {
+        $diskInfo = Find-BodyPhysicalDrive -ExplicitDrive $ExplicitDrive
+        $disk     = Get-Disk -Number $diskInfo.DiskNumber -ErrorAction Stop
+    } catch {
+        return [PSCustomObject]@{
+            Checked     = $false
+            IsLocked    = $false
+            DiskNumber  = -1
+            Model       = ''
+            BcdHive     = ''
+            Reason      = ''
+            Remediation = ''
+            Error       = $_.Exception.Message
+        }
+    }
+
+    $bcdHive = Get-BodyWindowsBcdHivePath
+    if ($disk.IsSystem) {
+        $bcdDetail = $bcdHive ? " (active BCD hive: $bcdHive)" : ''
+        return [PSCustomObject]@{
+            Checked     = $true
+            IsLocked    = $true
+            DiskNumber  = $disk.Number
+            Model       = $diskInfo.Model
+            BcdHive     = $bcdHive
+            Reason      = "Disk $($disk.Number) ($($diskInfo.Model)) is marked IsSystem=True because Windows booted from its EFI System Partition$bcdDetail. The Windows kernel holds an uncloseable lock on Disk $($disk.Number) for this session, so 'wsl --mount' will fail with ERROR_DRIVE_LOCKED."
+            Remediation = "Boot Windows from the Windows NVMe's own EFI System Partition (via Limine's 'Windows 11' entry or your UEFI boot menu) so Disk $($disk.Number) has IsSystem=False, then retry 'body mount'."
+            Error       = ''
+        }
+    }
+
+    return [PSCustomObject]@{
+        Checked     = $true
+        IsLocked    = $false
+        DiskNumber  = $disk.Number
+        Model       = $diskInfo.Model
+        BcdHive     = $bcdHive
+        Reason      = ''
+        Remediation = ''
+        Error       = ''
+    }
+}
+
 # --- UAC Self-Elevation ---
 
 function script:Invoke-BodyElevated {
@@ -792,6 +848,13 @@ function script:Invoke-BodyMount {
     }
 
     # Case 3: Needs Windows `wsl --mount --bare` (Administrator required)
+    # Fail fast before UAC elevation if Windows booted off body's ESP (IsSystem=True).
+    $lockInfo = Get-BodyDiskLockInfo -ExplicitDrive $PhysicalDrive
+    if ($lockInfo.Checked -and $lockInfo.IsLocked) {
+        Write-BodyLog -Level Error -Message "$($lockInfo.Reason)`n$($lockInfo.Remediation)"
+        return 1
+    }
+
     if (-not (Test-BodyIsAdmin)) {
         if ($NoElevate) {
             Write-BodyLog -Level Error -Message "Administrator privileges are required to attach body's disk via 'wsl --mount --bare'."
@@ -812,7 +875,12 @@ function script:Invoke-BodyMount {
 
     $attachRes = Invoke-BodyWsl -WslArgs @('--mount', $drive, '--bare')
     if ($attachRes.ExitCode -ne 0) {
-        Write-BodyLog -Level Error -Message "wsl --mount $drive --bare failed (exit $($attachRes.ExitCode)): $($attachRes.Output)"
+        $lockHint = if ($attachRes.Output -match 'ERROR_DRIVE_LOCKED') {
+            "`nHint: Another Windows process (e.g. CrystalDiskInfo, Disk Management, or a mounted volume) is holding a handle on $drive. Close disk utilities and retry."
+        } else {
+            ''
+        }
+        Write-BodyLog -Level Error -Message "wsl --mount $drive --bare failed (exit $($attachRes.ExitCode)): $($attachRes.Output)$lockHint"
         return 1
     }
 
@@ -1006,6 +1074,19 @@ function script:Invoke-BodyStatus {
         }
     } else {
         Write-Host "  Tracked Drive: none" -ForegroundColor DarkGray
+    }
+
+    if (-not $wsl.IsMounted -and -not $wsl.IsAttached) {
+        $lockInfo = Get-BodyDiskLockInfo
+        if ($lockInfo.Checked) {
+            if ($lockInfo.IsLocked) {
+                $bcdNote = $lockInfo.BcdHive ? "; BCD hive: $($lockInfo.BcdHive)" : ''
+                Write-Host "  Disk Lock:     BLOCKED (Disk $($lockInfo.DiskNumber) has IsSystem=True$bcdNote)" -ForegroundColor Yellow
+                Write-Host "                 $($lockInfo.Remediation)" -ForegroundColor Yellow
+            } else {
+                Write-Host "  Disk Lock:     unlocked (Disk $($lockInfo.DiskNumber) - $($lockInfo.Model) ready for wsl --mount)" -ForegroundColor Green
+            }
+        }
     }
 
     if (-not $task.Available) {

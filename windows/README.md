@@ -114,6 +114,7 @@ PowerShell verb aliases (`Mount-BodyDisk`, `Dismount-BodyDisk`, `Get-BodyDiskSta
 
 > **Safety notes:**
 > - **Default read-only (`ro,noload`)** prevents modifying the ext4 journal from WSL while dual-booting.
+> - **UEFI ESP lock check (`IsSystem=True`)**: If Windows booted from `body`'s EFI System Partition, Windows holds `HKLM\BCD00000000` open on `body`'s NVMe (`ERROR_DRIVE_LOCKED`). `body status` and `body mount` detect this proactively; boot Windows via the Windows NVMe's own ESP (e.g. Limine's cross-disk `Windows 11` entry) so `body`'s NVMe stays unlocked.
 > - Always run `body unmount` before rebooting back into bare-metal `body` (especially after `-ReadWrite`).
 > - Attached disk metadata is persisted to `%LOCALAPPDATA%\body-mount\state.json` so `body unmount` knows which `\\.\PHYSICALDRIVE<N>` to detach even while Windows marks it `Offline`.
 

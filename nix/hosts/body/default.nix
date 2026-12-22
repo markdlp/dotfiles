@@ -55,11 +55,49 @@
           # Keep Bluetooth/BLE off by default at boot; enable manually when needed
           hardware.bluetooth.powerOnBoot = false;
 
-          # Bootloader
-          boot.loader.systemd-boot.enable = true;
-          boot.loader.systemd-boot.configurationLimit = 5;
-          boot.loader.efi.canTouchEfiVariables = true;
-          boot.loader.timeout = 10;
+          # Bootloader (Limine with Catppuccin Mocha theme & cross-disk Windows ESP chainload)
+          boot.loader = {
+            efi.canTouchEfiVariables = true;
+            timeout = 10;
+            limine = {
+              enable = true;
+              efiSupport = true;
+              maxGenerations = 5;
+              enableEditor = false;
+              style = {
+                # Clear default gray NixOS wallpaper so the Catppuccin Mocha backdrop is crisp;
+                # add custom image path(s) to wallpapers anytime if desired.
+                wallpapers = [ ];
+                backdrop = "1e1e2e"; # Catppuccin Mocha Base
+                interface = {
+                  branding = "NixOS // body";
+                  brandingColor = "cba6f7"; # Mauve
+                  helpColor = "a6adc8"; # Subtext0
+                  helpColorBright = "89b4fa"; # Blue (auto-boot countdown accent)
+                };
+                graphicalTerminal = {
+                  palette = "45475a;f38ba8;a6e3a1;f9e2af;89b4fa;f5c2e7;94e2d5;bac2de";
+                  brightPalette = "585b70;f38ba8;a6e3a1;f9e2af;89b4fa;f5c2e7;94e2d5;cdd6f4";
+                  foreground = "cdd6f4"; # Text
+                  background = "1e1e2e"; # Base (opaque: TT=00)
+                  brightForeground = "f5e0dc"; # Rosewater
+                  brightBackground = "313244"; # Surface0 (selection highlight)
+                  margin = 48;
+                  marginGradient = 12;
+                };
+              };
+              # Chainload Windows Boot Manager directly from the Windows NVMe's 200 MB ESP
+              # (GPT PARTUUID 5b5523c3-88b1-4f64-af6c-6f7f5e2c1752) so Windows mounts
+              # HKLM\BCD00000000 on the Windows NVMe instead of locking body's NVMe against
+              # `wsl --mount` / `body mount`.
+              extraEntries = ''
+                /Windows 11
+                    comment: Boot Windows 11 from Micron NVMe ESP (keeps body NVMe unlocked for WSL)
+                    protocol: efi
+                    path: guid(5b5523c3-88b1-4f64-af6c-6f7f5e2c1752):/EFI/Microsoft/Boot/bootmgfw.efi
+              '';
+            };
+          };
           boot.binfmt.emulatedSystems = [ "aarch64-linux" ];
 
           # Whonix KVM & virtual machine definitions
