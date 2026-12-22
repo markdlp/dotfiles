@@ -84,7 +84,7 @@ opp run opp_run -v
 
 ### 4. Bare-Metal NixOS (`body`) Disk Mount Helper (`body`)
 
-`windows/readonly_Documents/PowerShell/body-mount.ps1` (dot-sourced from `Microsoft.PowerShell_profile.ps1`, also directly runnable via `-File`) attaches the physical disk hosting bare-metal NixOS **`body`** (root ext4 UUID `8a9f121f-7caa-4d18-a0fb-3e06fb3f4a18`) to NixOS-WSL (`nixos`) at `/mnt/wsl/body` (`\\wsl.localhost\nixos\mnt\wsl\body`). It auto-detects non-boot, non-USB GPT disks carrying a Linux filesystem partition (`{0fc63daf-8483-4772-8e79-3d69d8477de4}`), self-elevates via UAC only when `wsl --mount` / `wsl --unmount` or Task Scheduler registration needs Administrator rights, and mounts **read-only (`ro,noload`) by default**:
+`windows/readonly_Documents/PowerShell/body-mount.ps1` (targets **PowerShell 7.3+ / `pwsh`** and runs all WSL guest operations via **Zsh**; dot-sourced from `Microsoft.PowerShell_profile.ps1` and also directly runnable via `pwsh -File`) attaches the physical disk hosting bare-metal NixOS **`body`** (root ext4 UUID `8a9f121f-7caa-4d18-a0fb-3e06fb3f4a18`) to NixOS-WSL (`nixos`) at `/mnt/wsl/body` (`\\wsl.localhost\nixos\mnt\wsl\body`). It auto-detects non-boot, non-USB GPT disks carrying a Linux filesystem partition (`{0fc63daf-8483-4772-8e79-3d69d8477de4}`), self-elevates via UAC only when `wsl --mount` / `wsl --unmount` or Task Scheduler registration needs Administrator rights, and mounts **read-only (`ro,noload`) by default**:
 
 ```powershell
 # Mount read-only (bare attach + mount -o ro,noload) or explicitly read-write

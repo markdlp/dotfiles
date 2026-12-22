@@ -1,9 +1,10 @@
-# Bare-metal NixOS (`body`) disk mount helper for Windows PowerShell & NixOS-WSL.
+#Requires -Version 7.3
+# Bare-metal NixOS (`body`) disk mount helper for PowerShell 7.3+ (`pwsh`) & NixOS-WSL.
 # Dot-sourced from Microsoft.PowerShell_profile.ps1 (managed by chezmoi), and also
-# directly executable via `-File body-mount.ps1 -Action <action>` for UAC elevation
+# directly executable via `pwsh -File body-mount.ps1 -Action <action>` for UAC elevation
 # and the optional Windows Logon Scheduled Task.
 #
-# Compatible with both Windows PowerShell 5.1 and PowerShell 7+ (pwsh).
+# All WSL guest commands execute in Zsh (`zsh -fc` / `zsh -lc`) with positional arguments.
 
 [CmdletBinding()]
 param(
@@ -25,18 +26,18 @@ param(
 
 # Capture script path immediately at script scope so elevated re-invocations and
 # Scheduled Task registration always resolve the exact file even when dot-sourced.
-$script:BodyScriptPath = if ($PSCommandPath) { $PSCommandPath } else { $MyInvocation.MyCommand.Path }
+$script:BodyScriptPath = $PSCommandPath ?? $MyInvocation.MyCommand.Path
 
 $script:BodyConfig = @{
-    Distro         = if ($env:BODY_WSL_DISTRO)     { $env:BODY_WSL_DISTRO }     else { 'nixos' }
-    Uuid           = if ($env:BODY_ROOT_UUID)      { $env:BODY_ROOT_UUID }      else { '8a9f121f-7caa-4d18-a0fb-3e06fb3f4a18' }
-    MountPoint     = if ($env:BODY_MOUNT_POINT)    { $env:BODY_MOUNT_POINT }    else { '/mnt/wsl/body' }
-    PhysicalDrive  = if ($env:BODY_PHYSICAL_DRIVE) { $env:BODY_PHYSICAL_DRIVE } else { '' }
-    DiskSerial     = if ($env:BODY_DISK_SERIAL)    { $env:BODY_DISK_SERIAL }    else { '' }
-    TaskName       = if ($env:BODY_AUTOSTART_TASK) { $env:BODY_AUTOSTART_TASK } else { 'MountBodyDiskInWSL' }
+    Distro         = $env:BODY_WSL_DISTRO     ? $env:BODY_WSL_DISTRO     : 'nixos'
+    Uuid           = $env:BODY_ROOT_UUID      ? $env:BODY_ROOT_UUID      : '8a9f121f-7caa-4d18-a0fb-3e06fb3f4a18'
+    MountPoint     = $env:BODY_MOUNT_POINT    ? $env:BODY_MOUNT_POINT    : '/mnt/wsl/body'
+    PhysicalDrive  = $env:BODY_PHYSICAL_DRIVE ? $env:BODY_PHYSICAL_DRIVE : ''
+    DiskSerial     = $env:BODY_DISK_SERIAL    ? $env:BODY_DISK_SERIAL    : ''
+    TaskName       = $env:BODY_AUTOSTART_TASK ? $env:BODY_AUTOSTART_TASK : 'MountBodyDiskInWSL'
     StateDir       = Join-Path $env:LOCALAPPDATA 'body-mount'
-    StateFile      = Join-Path $env:LOCALAPPDATA 'body-mount\state.json'
-    LastLogFile    = Join-Path $env:LOCALAPPDATA 'body-mount\last-run.log'
+    StateFile      = Join-Path $env:LOCALAPPDATA 'body-mount' 'state.json'
+    LastLogFile    = Join-Path $env:LOCALAPPDATA 'body-mount' 'last-run.log'
     LinuxFsGptGuid = '{0fc63daf-8483-4772-8e79-3d69d8477de4}'
 }
 
@@ -61,30 +62,31 @@ function script:Write-BodyLog {
     )
 
     $effectiveQuiet = [bool]$Quiet -or [bool]$script:BodyActiveQuiet
-    $effectiveLog   = if ($LogFile) { $LogFile } else { $script:BodyActiveLogFile }
-
-    $tag = switch ($Level) {
-        'Info'    { 'INFO' }
-        'Success' { 'OK' }
-        'Warn'    { 'WARN' }
-        'Error'   { 'ERROR' }
-    }
+    $effectiveLog   = $LogFile ? $LogFile : $script:BodyActiveLogFile
 
     if ($effectiveLog) {
         $parent = Split-Path -Path $effectiveLog -Parent
         if ($parent -and -not (Test-Path -LiteralPath $parent -PathType Container)) {
             New-Item -ItemType Directory -Path $parent -Force | Out-Null
         }
-        $line = "[$tag] $Message"
-        Add-Content -LiteralPath $effectiveLog -Value $line -Encoding UTF8 -ErrorAction SilentlyContinue
+        $entry = [PSCustomObject]@{
+            Level   = $Level
+            Message = $Message
+        } | ConvertTo-Json -Compress
+        Add-Content -LiteralPath $effectiveLog -Value $entry -Encoding utf8NoBOM -ErrorAction SilentlyContinue
         return
     }
 
     if ($effectiveQuiet) {
         Ensure-BodyStateDir
+        $tag = switch ($Level) {
+            'Info'    { 'INFO' }
+            'Success' { 'OK' }
+            'Warn'    { 'WARN' }
+            'Error'   { 'ERROR' }
+        }
         $stamp = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
-        $line = "$stamp [$tag] $Message"
-        Add-Content -LiteralPath $script:BodyConfig.LastLogFile -Value $line -Encoding UTF8 -ErrorAction SilentlyContinue
+        Add-Content -LiteralPath $script:BodyConfig.LastLogFile -Value "$stamp [$tag] $Message" -Encoding utf8NoBOM -ErrorAction SilentlyContinue
         return
     }
 
@@ -92,7 +94,7 @@ function script:Write-BodyLog {
         'Info'    { Write-Host $Message -ForegroundColor Cyan }
         'Success' { Write-Host $Message -ForegroundColor Green }
         'Warn'    { Write-Warning $Message }
-        'Error'   { Write-Error -Message $Message -ErrorAction Continue }
+        'Error'   { Write-Host "ERROR: $Message" -ForegroundColor Red }
     }
 }
 
@@ -103,20 +105,21 @@ function script:Write-BodyReplayedLog {
         return
     }
 
-    $lines = Get-Content -LiteralPath $Path -Encoding UTF8 -ErrorAction SilentlyContinue
+    $lines = Get-Content -LiteralPath $Path -Encoding utf8NoBOM -ErrorAction SilentlyContinue
     foreach ($line in $lines) {
-        if ($line -match '^\[(INFO|OK|WARN|ERROR)\]\s?(.*)$') {
-            $tag  = $Matches[1]
-            $text = $Matches[2]
-            switch ($tag) {
-                'INFO'  { Write-Host $text -ForegroundColor Cyan }
-                'OK'    { Write-Host $text -ForegroundColor Green }
-                'WARN'  { Write-Warning $text }
-                'ERROR' { Write-Error -Message $text -ErrorAction Continue }
-            }
-        } elseif ($line) {
-            Write-Host $line
+        if ([string]::IsNullOrWhiteSpace($line)) {
+            continue
         }
+        try {
+            $entry = $line | ConvertFrom-Json -ErrorAction Stop
+            if ($entry.Level -and $null -ne $entry.Message) {
+                Write-BodyLog -Level $entry.Level -Message "$($entry.Message)"
+                continue
+            }
+        } catch {
+            # Fall through to raw line output if a non-JSON line appears
+        }
+        Write-Host $line
     }
 }
 
@@ -180,11 +183,6 @@ function script:ConvertTo-BodyWslUncPath {
     return $base + '\' + ($subParts -join '\')
 }
 
-function script:ConvertTo-BodyShSingleQuoted {
-    param([Parameter(Mandatory)][string]$Value)
-    return "'" + ($Value -replace "'", "'`"'`"'") + "'"
-}
-
 function script:Get-BodyMountModeFromOptions {
     param([AllowEmptyString()][string]$Options)
 
@@ -202,35 +200,27 @@ function script:Get-BodyMountModeFromOptions {
 
 function script:Test-BodyIsAdmin {
     $identity  = [Security.Principal.WindowsIdentity]::GetCurrent()
-    $principal = New-Object Security.Principal.WindowsPrincipal($identity)
+    $principal = [Security.Principal.WindowsPrincipal]::new($identity)
     return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 
-function script:Get-BodyPreferredPowerShellExe {
-    $pwshStandard = Join-Path $env:ProgramFiles 'PowerShell\7\pwsh.exe'
-    if (Test-Path -LiteralPath $pwshStandard -PathType Leaf) {
-        return $pwshStandard
+function script:Get-BodyPwshPath {
+    $msiPath = Join-Path $env:ProgramFiles 'PowerShell' '7' 'pwsh.exe'
+    if (Test-Path -LiteralPath $msiPath -PathType Leaf) {
+        return $msiPath
     }
 
-    $pwshCmd = Get-Command 'pwsh.exe' -ErrorAction SilentlyContinue
-    if ($pwshCmd -and $pwshCmd.Source -and ($pwshCmd.Source -notmatch '\\WindowsApps\\')) {
-        return $pwshCmd.Source
+    $cmd = Get-Command 'pwsh.exe' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($cmd -and $cmd.Source) {
+        return $cmd.Source
     }
 
-    $winPs = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    if (Test-Path -LiteralPath $winPs -PathType Leaf) {
-        return $winPs
-    }
-
-    if ($pwshCmd -and $pwshCmd.Source) {
-        return $pwshCmd.Source
-    }
-
-    return 'powershell.exe'
+    return [Environment]::ProcessPath ?? 'pwsh.exe'
 }
 
 function script:Format-BodyQuotedArg {
     param([Parameter(Mandatory)][string]$Value)
+
     if ($Value -match '[\s"]') {
         $escaped = $Value -replace '(\\*)"', '$1$1\"'
         $escaped = $escaped -replace '(\\+)$', '$1$1'
@@ -246,7 +236,7 @@ function script:Get-BodyMountStateFile {
         return $null
     }
     try {
-        $raw = Get-Content -LiteralPath $script:BodyConfig.StateFile -Raw -Encoding UTF8 -ErrorAction Stop
+        $raw = Get-Content -LiteralPath $script:BodyConfig.StateFile -Raw -Encoding utf8NoBOM -ErrorAction Stop
         if ([string]::IsNullOrWhiteSpace($raw)) {
             return $null
         }
@@ -277,7 +267,7 @@ function script:Save-BodyMountStateFile {
         MountedAtUtc  = (Get-Date).ToUniversalTime().ToString('o')
     }
 
-    $payload | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $script:BodyConfig.StateFile -Encoding UTF8
+    $payload | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $script:BodyConfig.StateFile -Encoding utf8NoBOM
 }
 
 function script:Clear-BodyMountStateFile {
@@ -286,7 +276,7 @@ function script:Clear-BodyMountStateFile {
     }
 }
 
-# --- WSL Invocation Helpers ---
+# --- WSL & Zsh Invocation Helpers ---
 
 function script:Invoke-BodyWsl {
     param(
@@ -301,15 +291,12 @@ function script:Invoke-BodyWsl {
     }
 
     $savedUtf8 = $env:WSL_UTF8
+    $PSNativeCommandArgumentPassing = 'Standard'
     try {
         $env:WSL_UTF8 = '1'
         $out = & wsl.exe @WslArgs 2>&1
         $code = $LASTEXITCODE
-        $text = if ($null -eq $out) {
-            ''
-        } else {
-            ($out | ForEach-Object { "$_" }) -join "`n"
-        }
+        $text = ($null -eq $out) ? '' : (($out | ForEach-Object { "$_" }) -join "`n")
         return [PSCustomObject]@{
             ExitCode = $code
             Output   = $text.Trim()
@@ -323,43 +310,67 @@ function script:Invoke-BodyWsl {
     }
 }
 
+function script:Invoke-BodyWslZsh {
+    param(
+        [Parameter(Mandatory)][string]$Script,
+        [string[]]$ZshArgs = @()
+    )
+
+    $normalized = $Script -replace "`r`n", "`n"
+    $wslArgs = [System.Collections.Generic.List[string]]::new()
+    $wslArgs.Add('-d')
+    $wslArgs.Add($script:BodyConfig.Distro)
+    $wslArgs.Add('--cd')
+    $wslArgs.Add('/')
+    $wslArgs.Add('--exec')
+    $wslArgs.Add('/run/current-system/sw/bin/zsh')
+    $wslArgs.Add('-fc')
+    $wslArgs.Add($normalized)
+    $wslArgs.Add('_')
+    foreach ($arg in $ZshArgs) {
+        $wslArgs.Add($arg)
+    }
+
+    return Invoke-BodyWsl -WslArgs $wslArgs.ToArray()
+}
+
 function script:Get-BodyWslMountState {
-    $distro = $script:BodyConfig.Distro
-    $uuid   = $script:BodyConfig.Uuid
-    $mp     = $script:BodyConfig.MountPoint
+    $probeScript = @'
+emulate -L zsh
+setopt no_unset pipe_fail
+typeset -U path
+path=(/run/wrappers/bin /run/current-system/sw/bin $path)
 
-    $qUuid = ConvertTo-BodyShSingleQuoted -Value $uuid
-    $qMp   = ConvertTo-BodyShSingleQuoted -Value $mp
+typeset uuid=$1 mp=$2
+typeset mount_line='' dev='' by_uuid="/dev/disk/by-uuid/$uuid"
 
-    $probeScript = @"
-UUID=$qUuid
-MP=$qMp
-MOUNT_LINE=`$(findmnt -rn -o SOURCE,OPTIONS "`$MP" 2>/dev/null || true)
-if [ -n "`$MOUNT_LINE" ]; then
-  echo "MOUNTED=1"
-  echo "MOUNT_LINE=`$MOUNT_LINE"
+mount_line=$(findmnt -rn --mountpoint "$mp" -o SOURCE,OPTIONS 2>/dev/null || true)
+if [[ -n $mount_line ]]; then
+  print -r -- "MOUNTED=1"
+  print -r -- "MOUNT_LINE=$mount_line"
 else
-  echo "MOUNTED=0"
-  echo "MOUNT_LINE="
+  print -r -- "MOUNTED=0"
+  print -r -- "MOUNT_LINE="
 fi
-DEV=""
-if [ -b "/dev/disk/by-uuid/`$UUID" ]; then
-  DEV=`$(readlink -f "/dev/disk/by-uuid/`$UUID" 2>/dev/null || echo "/dev/disk/by-uuid/`$UUID")
-else
-  DEV=`$(sudo -n blkid -U "`$UUID" 2>/dev/null || true)
-fi
-if [ -n "`$DEV" ]; then
-  echo "ATTACHED=1"
-  echo "DEV=`$DEV"
-else
-  echo "ATTACHED=0"
-  echo "DEV="
-fi
-"@
-    $probeScript = $probeScript -replace "`r`n", "`n"
-    $res = Invoke-BodyWsl -WslArgs @('-d', $distro, '--', 'sh', '-c', $probeScript)
 
-    if ($res.ExitCode -ne 0 -or ($res.Output -notmatch 'MOUNTED=')) {
+if [[ -b $by_uuid ]]; then
+  dev=${by_uuid:A}
+else
+  dev=$(sudo -n blkid -U "$uuid" 2>/dev/null || true)
+fi
+
+if [[ -n $dev ]]; then
+  print -r -- "ATTACHED=1"
+  print -r -- "DEV=$dev"
+else
+  print -r -- "ATTACHED=0"
+  print -r -- "DEV="
+fi
+'@
+
+    $res = Invoke-BodyWslZsh -Script $probeScript -ZshArgs @($script:BodyConfig.Uuid, $script:BodyConfig.MountPoint)
+
+    if ($res.ExitCode -ne 0 -or ($res.Output -notmatch '(?m)^MOUNTED=[01]$')) {
         return [PSCustomObject]@{
             WslReachable = $false
             IsMounted    = $false
@@ -372,7 +383,7 @@ fi
         }
     }
 
-    $isMounted   = $false
+    $mountedFlag = $false
     $mountSource = ''
     $mountOpts   = ''
     $isAttached  = $false
@@ -380,7 +391,7 @@ fi
 
     foreach ($line in ($res.Output -split "`r?`n")) {
         if ($line -match '^MOUNTED=1$') {
-            $isMounted = $true
+            $mountedFlag = $true
         } elseif ($line -match '^MOUNT_LINE=(.+)$') {
             $ml = $Matches[1].Trim()
             if ($ml -match '^(\S+)\s+(.*)$') {
@@ -396,7 +407,9 @@ fi
         }
     }
 
-    $mode = if ($isMounted) { Get-BodyMountModeFromOptions -Options $mountOpts } else { 'unmounted' }
+    # Only consider mounted when both MOUNTED=1 and findmnt returned a non-empty SOURCE.
+    $isMounted = $mountedFlag -and (-not [string]::IsNullOrWhiteSpace($mountSource))
+    $mode      = $isMounted ? (Get-BodyMountModeFromOptions -Options $mountOpts) : 'unmounted'
 
     return [PSCustomObject]@{
         WslReachable = $true
@@ -415,63 +428,57 @@ function script:Mount-BodyInWsl {
         [switch]$ReadWrite
     )
 
-    $distro = $script:BodyConfig.Distro
-    $uuid   = $script:BodyConfig.Uuid
-    $mp     = $script:BodyConfig.MountPoint
-    $opts   = if ($ReadWrite) { 'rw' } else { 'ro,noload' }
+    $uuid = $script:BodyConfig.Uuid
+    $mp   = $script:BodyConfig.MountPoint
+    $opts = $ReadWrite ? 'rw' : 'ro,noload'
 
-    $qUuid = ConvertTo-BodyShSingleQuoted -Value $uuid
-    $qMp   = ConvertTo-BodyShSingleQuoted -Value $mp
-    $qOpts = ConvertTo-BodyShSingleQuoted -Value $opts
+    $mountScript = @'
+emulate -L zsh
+setopt no_unset pipe_fail
+typeset -U path
+path=(/run/wrappers/bin /run/current-system/sw/bin $path)
 
-    $mountScript = @"
-set -u
-UUID=$qUuid
-MP=$qMp
-OPTS=$qOpts
+typeset uuid=$1 mp=$2 opts=$3
+typeset by_uuid="/dev/disk/by-uuid/$uuid"
+typeset dev=''
+integer i
 
-DEV=""
-i=0
-while [ "`$i" -lt 20 ]; do
-  if [ -b "/dev/disk/by-uuid/`$UUID" ]; then
-    DEV=`$(readlink -f "/dev/disk/by-uuid/`$UUID" 2>/dev/null || echo "/dev/disk/by-uuid/`$UUID")
+for (( i = 0; i < 20; i++ )); do
+  if [[ -b $by_uuid ]]; then
+    dev=${by_uuid:A}
     break
   fi
-  DEV=`$(sudo -n blkid -U "`$UUID" 2>/dev/null || true)
-  if [ -n "`$DEV" ]; then
+  dev=$(sudo -n blkid -U "$uuid" 2>/dev/null || true)
+  if [[ -n $dev ]]; then
     break
   fi
-  i=`$((i + 1))
   sleep 0.5
 done
 
-if [ -z "`$DEV" ]; then
-  echo "ERR_UUID_NOT_FOUND"
+if [[ -z $dev ]]; then
+  print -r -- "ERR_UUID_NOT_FOUND"
   lsblk -f 2>&1 || true
   exit 2
 fi
 
-if ! sudo -n mkdir -p "`$MP"; then
-  echo "ERR_MKDIR_FAILED"
+if ! sudo -n mkdir -p -- "$mp"; then
+  print -r -- "ERR_MKDIR_FAILED"
   exit 3
 fi
 
-if ! sudo -n mount -o "`$OPTS" "`$DEV" "`$MP" 2>&1; then
-  echo "ERR_MOUNT_FAILED"
+if ! sudo -n mount -o "$opts" -- "$dev" "$mp" 2>&1; then
+  print -r -- "ERR_MOUNT_FAILED"
   lsblk -f 2>&1 || true
   exit 4
 fi
 
-echo "OK_DEV=`$DEV"
-"@
-    $mountScript = $mountScript -replace "`r`n", "`n"
-    $res = Invoke-BodyWsl -WslArgs @('-d', $distro, '--', 'sh', '-c', $mountScript)
+print -r -- "OK_DEV=$dev"
+'@
+
+    $res = Invoke-BodyWslZsh -Script $mountScript -ZshArgs @($uuid, $mp, $opts)
 
     if ($res.ExitCode -eq 0) {
-        $dev = ''
-        if ($res.Output -match 'OK_DEV=(\S+)') {
-            $dev = $Matches[1]
-        }
+        $dev = ($res.Output -match 'OK_DEV=(\S+)') ? $Matches[1] : ''
         return [PSCustomObject]@{
             Success     = $true
             BlockDevice = $dev
@@ -487,25 +494,25 @@ echo "OK_DEV=`$DEV"
 }
 
 function script:Unmount-BodyInWsl {
-    $distro = $script:BodyConfig.Distro
-    $mp     = $script:BodyConfig.MountPoint
-    $qMp    = ConvertTo-BodyShSingleQuoted -Value $mp
+    $umountScript = @'
+emulate -L zsh
+setopt no_unset pipe_fail
+typeset -U path
+path=(/run/wrappers/bin /run/current-system/sw/bin $path)
 
-    $umountScript = @"
-set -u
-MP=$qMp
-if findmnt -rn "`$MP" >/dev/null 2>&1; then
+typeset mp=$1
+if findmnt -rn --mountpoint "$mp" >/dev/null 2>&1; then
   sync
-  if ! sudo -n umount "`$MP" 2>&1; then
-    echo "ERR_UMOUNT_BUSY"
+  if ! sudo -n umount -- "$mp" 2>&1; then
+    print -r -- "ERR_UMOUNT_BUSY"
     exit 10
   fi
 fi
-sudo -n rmdir "`$MP" 2>/dev/null || true
-echo "OK_UNMOUNTED"
-"@
-    $umountScript = $umountScript -replace "`r`n", "`n"
-    return Invoke-BodyWsl -WslArgs @('-d', $distro, '--', 'sh', '-c', $umountScript)
+sudo -n rmdir -- "$mp" 2>/dev/null || true
+print -r -- "OK_UNMOUNTED"
+'@
+
+    return Invoke-BodyWslZsh -Script $umountScript -ZshArgs @($script:BodyConfig.MountPoint)
 }
 
 # --- Windows Disk Detection & Safety Guards ---
@@ -518,7 +525,7 @@ function script:Assert-NotSystemDisk {
         throw "Refusing to operate on disk $DiskNumber ($($disk.FriendlyName)): it is marked as a Windows boot/system disk."
     }
 
-    $sysDriveLetter = if ($env:SystemDrive) { $env:SystemDrive.Substring(0, 1).ToUpperInvariant() } else { 'C' }
+    $sysDriveLetter = $env:SystemDrive ? $env:SystemDrive.Substring(0, 1).ToUpperInvariant() : 'C'
     $parts = Get-Partition -DiskNumber $DiskNumber -ErrorAction SilentlyContinue
     if ($parts) {
         foreach ($p in $parts) {
@@ -535,44 +542,42 @@ function script:Format-BodyDiskSummary {
     param([Parameter(Mandatory)]$Disk)
 
     $sizeGb = [math]::Round($Disk.Size / 1GB, 1)
-    $serial = if ($Disk.SerialNumber) { $Disk.SerialNumber.Trim() } else { 'n/a' }
-    $status = if ($Disk.OperationalStatus) { "$($Disk.OperationalStatus)" } else { 'unknown' }
+    $serial = $Disk.SerialNumber ? $Disk.SerialNumber.Trim() : 'n/a'
+    $status = $Disk.OperationalStatus ? "$($Disk.OperationalStatus)" : 'unknown'
     return "\\.\PHYSICALDRIVE$($Disk.Number) | $($Disk.FriendlyName) | Bus=$($Disk.BusType) | ${sizeGb} GiB | Status=$status | Serial=$serial"
+}
+
+function script:ConvertTo-BodyDiskInfo {
+    param([Parameter(Mandatory)]$Disk)
+
+    return [PSCustomObject]@{
+        PhysicalDrive = "\\.\PHYSICALDRIVE$($Disk.Number)"
+        DiskNumber    = $Disk.Number
+        Model         = "$($Disk.FriendlyName)"
+        SerialNumber  = $Disk.SerialNumber ? $Disk.SerialNumber.Trim() : ''
+        Size          = $Disk.Size
+        BusType       = "$($Disk.BusType)"
+    }
 }
 
 function script:Find-BodyPhysicalDrive {
     param([AllowEmptyString()][string]$ExplicitDrive = '')
 
-    $driveSpec = if ($ExplicitDrive) { $ExplicitDrive } else { $script:BodyConfig.PhysicalDrive }
+    $driveSpec = $ExplicitDrive ? $ExplicitDrive : $script:BodyConfig.PhysicalDrive
     if ($driveSpec) {
         $normalized = Resolve-BodyPhysicalDrivePath -Drive $driveSpec
         $diskNum    = Get-BodyDiskNumberFromPath -PhysicalDrivePath $normalized
         $disk       = Assert-NotSystemDisk -DiskNumber $diskNum
-        return [PSCustomObject]@{
-            PhysicalDrive = $normalized
-            DiskNumber    = $disk.Number
-            Model         = "$($disk.FriendlyName)"
-            SerialNumber  = if ($disk.SerialNumber) { $disk.SerialNumber.Trim() } else { '' }
-            Size          = $disk.Size
-            BusType       = "$($disk.BusType)"
-        }
+        return ConvertTo-BodyDiskInfo -Disk $disk
     }
 
     $allNonBoot = @(Get-Disk -ErrorAction Stop | Where-Object { -not $_.IsBoot -and -not $_.IsSystem })
 
     if ($script:BodyConfig.DiskSerial) {
-        $wantedSerial = $script:BodyConfig.DiskSerial.Trim()
+        $wantedSerial  = $script:BodyConfig.DiskSerial.Trim()
         $serialMatches = @($allNonBoot | Where-Object { $_.SerialNumber -and $_.SerialNumber.Trim() -eq $wantedSerial })
         if ($serialMatches.Count -eq 1) {
-            $d = Assert-NotSystemDisk -DiskNumber $serialMatches[0].Number
-            return [PSCustomObject]@{
-                PhysicalDrive = "\\.\PHYSICALDRIVE$($d.Number)"
-                DiskNumber    = $d.Number
-                Model         = "$($d.FriendlyName)"
-                SerialNumber  = $d.SerialNumber.Trim()
-                Size          = $d.Size
-                BusType       = "$($d.BusType)"
-            }
+            return ConvertTo-BodyDiskInfo -Disk (Assert-NotSystemDisk -DiskNumber $serialMatches[0].Number)
         }
         if ($serialMatches.Count -eq 0) {
             throw "No non-boot disk matched `$env:BODY_DISK_SERIAL ('$wantedSerial')."
@@ -581,8 +586,8 @@ function script:Find-BodyPhysicalDrive {
         throw "Multiple disks matched `$env:BODY_DISK_SERIAL ('$wantedSerial'):`n$list"
     }
 
-    $linuxGuid = $script:BodyConfig.LinuxFsGptGuid.ToLowerInvariant()
-    $linuxDisks = New-Object System.Collections.Generic.List[object]
+    $linuxGuid  = $script:BodyConfig.LinuxFsGptGuid.ToLowerInvariant()
+    $linuxDisks = [System.Collections.Generic.List[object]]::new()
 
     foreach ($disk in $allNonBoot) {
         $parts = Get-Partition -DiskNumber $disk.Number -ErrorAction SilentlyContinue
@@ -602,36 +607,18 @@ function script:Find-BodyPhysicalDrive {
     }
 
     if ($candidates.Count -eq 1) {
-        $d = Assert-NotSystemDisk -DiskNumber $candidates[0].Number
-        return [PSCustomObject]@{
-            PhysicalDrive = "\\.\PHYSICALDRIVE$($d.Number)"
-            DiskNumber    = $d.Number
-            Model         = "$($d.FriendlyName)"
-            SerialNumber  = if ($d.SerialNumber) { $d.SerialNumber.Trim() } else { '' }
-            Size          = $d.Size
-            BusType       = "$($d.BusType)"
-        }
+        return ConvertTo-BodyDiskInfo -Disk (Assert-NotSystemDisk -DiskNumber $candidates[0].Number)
     }
 
     if ($candidates.Count -eq 0) {
         $offline = @($allNonBoot | Where-Object { $_.IsOffline -or "$($_.OperationalStatus)" -eq 'Offline' })
         if ($offline.Count -eq 1) {
-            $d = Assert-NotSystemDisk -DiskNumber $offline[0].Number
-            return [PSCustomObject]@{
-                PhysicalDrive = "\\.\PHYSICALDRIVE$($d.Number)"
-                DiskNumber    = $d.Number
-                Model         = "$($d.FriendlyName)"
-                SerialNumber  = if ($d.SerialNumber) { $d.SerialNumber.Trim() } else { '' }
-                Size          = $d.Size
-                BusType       = "$($d.BusType)"
-            }
+            return ConvertTo-BodyDiskInfo -Disk (Assert-NotSystemDisk -DiskNumber $offline[0].Number)
         }
 
-        $available = if ($allNonBoot.Count -gt 0) {
-            ($allNonBoot | ForEach-Object { "  - $(Format-BodyDiskSummary -Disk $_)" }) -join "`n"
-        } else {
-            '  (none found)'
-        }
+        $available = ($allNonBoot.Count -gt 0)
+            ? (($allNonBoot | ForEach-Object { "  - $(Format-BodyDiskSummary -Disk $_)" }) -join "`n")
+            : '  (none found)'
         throw "Could not auto-detect a non-boot disk with a Linux GPT partition ($linuxGuid). Specify -PhysicalDrive or set `$env:BODY_DISK_SERIAL.`nNon-boot disks:`n$available"
     }
 
@@ -661,10 +648,10 @@ function script:Invoke-BodyElevated {
         return 1
     }
 
-    $pwshExe = Get-BodyPreferredPowerShellExe
-    $tempLog = Join-Path $env:TEMP ("body-mount-" + [guid]::NewGuid().ToString('N') + '.log')
+    $pwshExe = Get-BodyPwshPath
+    $tempLog = Join-Path ([IO.Path]::GetTempPath()) ("body-mount-$([guid]::NewGuid().ToString('N')).log")
 
-    $argList = New-Object System.Collections.Generic.List[string]
+    $argList = [System.Collections.Generic.List[string]]::new()
     $argList.Add('-NoLogo')
     $argList.Add('-NoProfile')
     $argList.Add('-NonInteractive')
@@ -692,16 +679,27 @@ function script:Invoke-BodyElevated {
     $argList.Add('-LogFile')
     $argList.Add((Format-BodyQuotedArg -Value $tempLog))
 
-    $argString = $argList -join ' '
+    $startParams = @{
+        FilePath     = $pwshExe
+        Verb         = 'RunAs'
+        Wait         = $true
+        PassThru     = $true
+        WindowStyle  = 'Hidden'
+        ArgumentList = ($argList -join ' ')
+        ErrorAction  = 'Stop'
+    }
+    if ($HOME -and (Test-Path -LiteralPath $HOME -PathType Container)) {
+        $startParams['WorkingDirectory'] = $HOME
+    }
 
     try {
-        $proc = Start-Process -FilePath $pwshExe -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList $argString -ErrorAction Stop
-        $exitCode = if ($null -ne $proc.ExitCode) { $proc.ExitCode } else { 1 }
+        $proc = Start-Process @startParams
+        $exitCode = $proc.ExitCode ?? 1
     } catch [System.ComponentModel.Win32Exception] {
         Write-BodyLog -Level Warn -Message "UAC elevation was canceled or denied."
         return 1
     } catch {
-        Write-BodyLog -Level Error -Message "Failed to launch elevated helper: $($_.Exception.Message)"
+        Write-BodyLog -Level Error -Message "Failed to launch elevated helper ($pwshExe): $($_.Exception.Message)"
         return 1
     } finally {
         if (-not $Quiet) {
@@ -717,6 +715,19 @@ function script:Invoke-BodyElevated {
 
 # --- Core Action Implementations ---
 
+function script:Update-BodySavedMode {
+    param([Parameter(Mandatory)][string]$Mode)
+
+    $prevState = Get-BodyMountStateFile
+    if (-not ($prevState -and $prevState.PhysicalDrive)) {
+        return
+    }
+    $dn = ($null -ne $prevState.DiskNumber) ? [int]$prevState.DiskNumber : -1
+    $md = $prevState.Model ? "$($prevState.Model)" : ''
+    $sn = $prevState.SerialNumber ? "$($prevState.SerialNumber)" : ''
+    Save-BodyMountStateFile -PhysicalDrive "$($prevState.PhysicalDrive)" -DiskNumber $dn -Model $md -SerialNumber $sn -Mode $Mode
+}
+
 function script:Invoke-BodyMount {
     param(
         [switch]$ReadWrite,
@@ -727,7 +738,7 @@ function script:Invoke-BodyMount {
 
     $distro     = $script:BodyConfig.Distro
     $mp         = $script:BodyConfig.MountPoint
-    $targetMode = if ($ReadWrite) { 'rw' } else { 'ro' }
+    $targetMode = $ReadWrite ? 'rw' : 'ro'
     $uncPath    = ConvertTo-BodyWslUncPath -Distro $distro -MountPoint $mp
 
     $wslState = Get-BodyWslMountState
@@ -756,15 +767,7 @@ function script:Invoke-BodyMount {
             return 1
         }
 
-        $prevState = Get-BodyMountStateFile
-        $pd = if ($prevState -and $prevState.PhysicalDrive) { $prevState.PhysicalDrive } else { '' }
-        $dn = if ($prevState -and ($null -ne $prevState.DiskNumber)) { [int]$prevState.DiskNumber } else { -1 }
-        $md = if ($prevState -and $prevState.Model) { "$($prevState.Model)" } else { '' }
-        $sn = if ($prevState -and $prevState.SerialNumber) { "$($prevState.SerialNumber)" } else { '' }
-        if ($pd) {
-            Save-BodyMountStateFile -PhysicalDrive $pd -DiskNumber $dn -Model $md -SerialNumber $sn -Mode $targetMode
-        }
-
+        Update-BodySavedMode -Mode $targetMode
         Write-BodyLog -Level Success -Message "body remounted ($targetMode) at $mp`nWindows path: $uncPath"
         return 0
     }
@@ -778,15 +781,7 @@ function script:Invoke-BodyMount {
             return 1
         }
 
-        $prevState = Get-BodyMountStateFile
-        $pd = if ($prevState -and $prevState.PhysicalDrive) { $prevState.PhysicalDrive } else { '' }
-        $dn = if ($prevState -and ($null -ne $prevState.DiskNumber)) { [int]$prevState.DiskNumber } else { -1 }
-        $md = if ($prevState -and $prevState.Model) { "$($prevState.Model)" } else { '' }
-        $sn = if ($prevState -and $prevState.SerialNumber) { "$($prevState.SerialNumber)" } else { '' }
-        if ($pd) {
-            Save-BodyMountStateFile -PhysicalDrive $pd -DiskNumber $dn -Model $md -SerialNumber $sn -Mode $targetMode
-        }
-
+        Update-BodySavedMode -Mode $targetMode
         Write-BodyLog -Level Success -Message "body mounted ($targetMode) at $mp`nWindows path: $uncPath"
         return 0
     }
@@ -839,7 +834,16 @@ function script:Invoke-BodyUnmount {
         [switch]$NoElevate
     )
 
-    $mp       = $script:BodyConfig.MountPoint
+    $mp      = $script:BodyConfig.MountPoint
+    $uncPath = ConvertTo-BodyWslUncPath -Distro $script:BodyConfig.Distro -MountPoint $mp
+
+    # Release our own PowerShell location if sitting inside the mounted UNC path
+    $cwd = (Get-Location).ProviderPath
+    if ($cwd -and ($cwd.Equals($uncPath, [StringComparison]::OrdinalIgnoreCase) -or $cwd.StartsWith("$uncPath\", [StringComparison]::OrdinalIgnoreCase))) {
+        Write-BodyLog -Level Info -Message "Moving shell location from $cwd to $HOME before unmounting..."
+        Set-Location -LiteralPath $HOME
+    }
+
     $wslState = Get-BodyWslMountState
 
     if ($wslState.WslReachable -and $wslState.IsMounted) {
@@ -935,16 +939,10 @@ function script:Get-BodyAutostartTaskInfo {
                 TaskName   = $taskName
             }
         }
-        $info = Get-ScheduledTaskInfo -TaskName $taskName -ErrorAction SilentlyContinue
-        $argStr = ''
-        if ($task.Actions -and $task.Actions.Count -gt 0) {
-            $argStr = "$($task.Actions[0].Arguments)"
-        }
-        $delay = ''
-        if ($task.Triggers -and $task.Triggers.Count -gt 0 -and $task.Triggers[0].Delay) {
-            $delay = "$($task.Triggers[0].Delay)"
-        }
-        $mode = if ($argStr -match '-ReadWrite\b') { 'rw' } else { 'ro' }
+        $info   = Get-ScheduledTaskInfo -TaskName $taskName -ErrorAction SilentlyContinue
+        $argStr = ($task.Actions -and $task.Actions.Count -gt 0) ? "$($task.Actions[0].Arguments)" : ''
+        $delay  = ($task.Triggers -and $task.Triggers.Count -gt 0 -and $task.Triggers[0].Delay) ? "$($task.Triggers[0].Delay)" : ''
+        $mode   = ($argStr -match '-ReadWrite\b') ? 'rw' : 'ro'
 
         return [PSCustomObject]@{
             Available      = $true
@@ -954,8 +952,8 @@ function script:Get-BodyAutostartTaskInfo {
             Enabled        = ($task.Settings.Enabled -ne $false)
             Mode           = $mode
             Delay          = $delay
-            LastRunTime    = if ($info) { $info.LastRunTime } else { $null }
-            LastTaskResult = if ($info) { $info.LastTaskResult } else { $null }
+            LastRunTime    = $info ? $info.LastRunTime : $null
+            LastTaskResult = $info ? $info.LastTaskResult : $null
         }
     } catch {
         return [PSCustomObject]@{
@@ -984,7 +982,7 @@ function script:Invoke-BodyStatus {
     if (-not $wsl.WslReachable) {
         Write-Host "  WSL State:     unreachable ($($wsl.ErrorMessage))" -ForegroundColor Yellow
     } elseif ($wsl.IsMounted) {
-        $modeColor = if ($wsl.Mode -eq 'ro') { 'Green' } else { 'Yellow' }
+        $modeColor = ($wsl.Mode -eq 'ro') ? 'Green' : 'Yellow'
         Write-Host "  Mount State:   MOUNTED ($($wsl.Mode)) [$($wsl.MountSource)]" -ForegroundColor $modeColor
         if ($wsl.MountOptions) {
             Write-Host "  Mount Options: $($wsl.MountOptions)"
@@ -996,7 +994,7 @@ function script:Invoke-BodyStatus {
     }
 
     if ($state -and $state.PhysicalDrive) {
-        $modelText = if ($state.Model) { " ($($state.Model))" } else { '' }
+        $modelText = $state.Model ? " ($($state.Model))" : ''
         Write-Host "  Tracked Drive: $($state.PhysicalDrive)$modelText"
         if ($state.MountedAtUtc) {
             Write-Host "  Mounted At:    $($state.MountedAtUtc)"
@@ -1008,7 +1006,7 @@ function script:Invoke-BodyStatus {
     if (-not $task.Available) {
         Write-Host "  Autostart:     unavailable ($($task.Error))" -ForegroundColor DarkGray
     } elseif ($task.Registered) {
-        $statusWord = if ($task.Enabled) { 'enabled' } else { 'disabled' }
+        $statusWord = $task.Enabled ? 'enabled' : 'disabled'
         Write-Host "  Autostart:     $statusWord (task '$($task.TaskName)', mode=$($task.Mode), delay=$($task.Delay), state=$($task.State))"
         if ($task.LastRunTime -and $task.LastRunTime.Year -gt 2000) {
             Write-Host "  Last Run:      $($task.LastRunTime) (result=$($task.LastTaskResult))"
@@ -1028,12 +1026,8 @@ function script:Resolve-BodyLinuxTargetDir {
     $mp = $script:BodyConfig.MountPoint.TrimEnd('/')
     if ([string]::IsNullOrWhiteSpace($SubPath)) {
         $defaultHome = "$mp/home/mark"
-        $qHome = ConvertTo-BodyShSingleQuoted -Value $defaultHome
-        $chk = Invoke-BodyWsl -WslArgs @('-d', $script:BodyConfig.Distro, '--', 'sh', '-c', "test -d $qHome")
-        if ($chk.ExitCode -eq 0) {
-            return $defaultHome
-        }
-        return $mp
+        $chk = Invoke-BodyWslZsh -Script 'emulate -L zsh; [[ -d $1 ]]' -ZshArgs @($defaultHome)
+        return ($chk.ExitCode -eq 0) ? $defaultHome : $mp
     }
 
     $norm = ($SubPath -replace '\\', '/').Trim()
@@ -1041,8 +1035,7 @@ function script:Resolve-BodyLinuxTargetDir {
         return $mp
     }
 
-    $trimmed = $norm.Trim('/')
-    return "$mp/$trimmed"
+    return "$mp/$($norm.Trim('/'))"
 }
 
 function script:Invoke-BodyShell {
@@ -1058,8 +1051,8 @@ function script:Invoke-BodyShell {
     }
 
     $targetDir = Resolve-BodyLinuxTargetDir -SubPath $SubPath
-    $qDir = ConvertTo-BodyShSingleQuoted -Value $targetDir
-    & wsl.exe -d $script:BodyConfig.Distro -- zsh -l -c "cd $qDir && exec zsh -l"
+    $PSNativeCommandArgumentPassing = 'Standard'
+    & wsl.exe -d $script:BodyConfig.Distro --cd / --exec /run/current-system/sw/bin/zsh -lc 'cd -- "$1" && exec /run/current-system/sw/bin/zsh -l' _ $targetDir
     return $LASTEXITCODE
 }
 
@@ -1108,7 +1101,7 @@ function script:Invoke-BodyAutostart {
     )
 
     $taskName = $script:BodyConfig.TaskName
-    $sub = if ([string]::IsNullOrWhiteSpace($Mode)) { 'status' } else { $Mode.Trim().ToLowerInvariant() }
+    $sub = [string]::IsNullOrWhiteSpace($Mode) ? 'status' : $Mode.Trim().ToLowerInvariant()
 
     switch ($sub) {
         'status' {
@@ -1121,8 +1114,8 @@ function script:Invoke-BodyAutostart {
                 Write-Host "Autostart is DISABLED (Scheduled Task '$taskName' is not registered)." -ForegroundColor DarkGray
                 return 0
             }
-            $word = if ($info.Enabled) { 'ENABLED' } else { 'DISABLED' }
-            $color = if ($info.Enabled) { 'Green' } else { 'Yellow' }
+            $word  = $info.Enabled ? 'ENABLED' : 'DISABLED'
+            $color = $info.Enabled ? 'Green' : 'Yellow'
             Write-Host "Autostart is $word" -ForegroundColor $color
             Write-Host "  Task Name:    $($info.TaskName)"
             Write-Host "  State:        $($info.State)"
@@ -1150,17 +1143,17 @@ function script:Invoke-BodyAutostart {
                 return 1
             }
 
-            $pwshExe  = Get-BodyPreferredPowerShellExe
+            $pwshExe  = Get-BodyPwshPath
             $userName = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
-            $rwFlag   = if ($ReadWrite) { ' -ReadWrite' } else { '' }
+            $rwFlag   = $ReadWrite ? ' -ReadWrite' : ''
             $taskArgs = "-NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$($script:BodyScriptPath)`" -Action mount -NoElevate -Quiet$rwFlag"
 
             try {
-                $taskAction    = New-ScheduledTaskAction -Execute $pwshExe -Argument $taskArgs
-                $taskTrigger   = New-ScheduledTaskTrigger -AtLogOn -User $userName
+                $taskAction        = New-ScheduledTaskAction -Execute $pwshExe -Argument $taskArgs
+                $taskTrigger       = New-ScheduledTaskTrigger -AtLogOn -User $userName
                 $taskTrigger.Delay = 'PT15S'
-                $taskPrincipal = New-ScheduledTaskPrincipal -UserId $userName -LogonType Interactive -RunLevel Highest
-                $taskSettings  = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 3) -MultipleInstances IgnoreNew
+                $taskPrincipal     = New-ScheduledTaskPrincipal -UserId $userName -LogonType Interactive -RunLevel Highest
+                $taskSettings      = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 3) -MultipleInstances IgnoreNew
 
                 Register-ScheduledTask -TaskName $taskName -Action $taskAction -Trigger $taskTrigger -Principal $taskPrincipal -Settings $taskSettings -Description "Attach and mount bare-metal NixOS (body) ext4 root partition inside NixOS-WSL." -Force | Out-Null
             } catch {
@@ -1168,8 +1161,8 @@ function script:Invoke-BodyAutostart {
                 return 1
             }
 
-            $modeLabel = if ($ReadWrite) { 'rw' } else { 'ro' }
-            Write-BodyLog -Level Success -Message "Registered logon Scheduled Task '$taskName' for '$userName' (mode=$modeLabel, delay=PT15S)."
+            $modeLabel = $ReadWrite ? 'rw' : 'ro'
+            Write-BodyLog -Level Success -Message "Registered logon Scheduled Task '$taskName' for '$userName' (mode=$modeLabel, delay=PT15S, pwsh=$pwshExe)."
             return 0
         }
         'disable' {
@@ -1208,7 +1201,7 @@ function script:Invoke-BodyLogs {
         Write-Host "No body-mount log file yet ($logPath)." -ForegroundColor DarkGray
         return 0
     }
-    $lines = Get-Content -LiteralPath $logPath -Encoding UTF8 -ErrorAction SilentlyContinue
+    $lines = Get-Content -LiteralPath $logPath -Encoding utf8NoBOM -ErrorAction SilentlyContinue
     foreach ($line in $lines) {
         Write-Host $line
     }
@@ -1221,7 +1214,7 @@ function script:Invoke-BodyHelp {
     $unc    = ConvertTo-BodyWslUncPath -Distro $distro -MountPoint $mp
 
     Write-Host @"
-Bare-Metal NixOS (body) Disk Mount Helper (WSL distro: '$distro', mount: '$mp')
+Bare-Metal NixOS (body) Disk Mount Helper (PowerShell 7.3+ / Zsh | distro: '$distro', mount: '$mp')
   body [status]                      Show mount state, tracked drive, UNC path, and autostart status
   body mount [-ReadWrite]            Attach bare & mount read-only (ro,noload) by default, or rw with -ReadWrite
              [-PhysicalDrive <drv>]  Override disk auto-detection (e.g. 1, PhysicalDrive1, \\.\PHYSICALDRIVE1)
@@ -1258,7 +1251,7 @@ function script:Invoke-BodyCommand {
         $script:BodyActiveLogFile = $LogFile
         $script:BodyActiveQuiet   = [bool]$Quiet
 
-        $act = if ([string]::IsNullOrWhiteSpace($Action)) { 'status' } else { $Action.Trim().ToLowerInvariant() }
+        $act = [string]::IsNullOrWhiteSpace($Action) ? 'status' : $Action.Trim().ToLowerInvariant()
         switch ($act) {
             'status'    { return Invoke-BodyStatus }
             'mount'     { return Invoke-BodyMount -ReadWrite:$ReadWrite -PhysicalDrive $PhysicalDrive -Quiet:$Quiet -NoElevate:$NoElevate }
@@ -1311,7 +1304,7 @@ function body {
         [switch]$Quiet
     )
 
-    $act = if ([string]::IsNullOrWhiteSpace($Action)) { 'status' } else { $Action.Trim().ToLowerInvariant() }
+    $act = [string]::IsNullOrWhiteSpace($Action) ? 'status' : $Action.Trim().ToLowerInvariant()
     if ($act -eq 'path') {
         return (ConvertTo-BodyWslUncPath -Distro $script:BodyConfig.Distro -MountPoint $script:BodyConfig.MountPoint -SubPath $SubAction)
     }
@@ -1319,15 +1312,19 @@ function body {
         $wsl = Get-BodyWslMountState
         if (-not $wsl.IsMounted) {
             $rc = Invoke-BodyMount -ReadWrite:$ReadWrite
-            if ($rc -ne 0) { return }
+            if ($rc -ne 0) {
+                $global:LASTEXITCODE = $rc
+                return
+            }
         }
         $targetDir = Resolve-BodyLinuxTargetDir -SubPath $SubAction
-        $qDir = ConvertTo-BodyShSingleQuoted -Value $targetDir
-        & wsl.exe -d $script:BodyConfig.Distro -- zsh -l -c "cd $qDir && exec zsh -l"
+        $PSNativeCommandArgumentPassing = 'Standard'
+        & wsl.exe -d $script:BodyConfig.Distro --cd / --exec /run/current-system/sw/bin/zsh -lc 'cd -- "$1" && exec /run/current-system/sw/bin/zsh -l' _ $targetDir
         return
     }
 
-    $null = Invoke-BodyCommand -Action $Action -SubAction $SubAction -ReadWrite:$ReadWrite -PhysicalDrive $PhysicalDrive -Quiet:$Quiet
+    $exitCode = Invoke-BodyCommand -Action $Action -SubAction $SubAction -ReadWrite:$ReadWrite -PhysicalDrive $PhysicalDrive -Quiet:$Quiet
+    $global:LASTEXITCODE = $exitCode
 }
 
 function Mount-BodyDisk {
