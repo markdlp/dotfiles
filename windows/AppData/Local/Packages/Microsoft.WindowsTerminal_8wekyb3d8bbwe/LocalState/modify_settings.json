@@ -1,0 +1,173 @@
+{{- /* chezmoi:modify-template */ -}}
+{{- $spec := includeTemplate "windows-terminal.json" . | fromJsonc -}}
+{{- $rawStdin := "" -}}
+{{- if hasKey .chezmoi "stdin" -}}
+{{-   $rawStdin = trim (trimPrefix "\ufeff" .chezmoi.stdin) -}}
+{{- end -}}
+{{- $cfg := dict -}}
+{{- if ne $rawStdin "" -}}
+{{-   $cfg = $rawStdin | fromJsonc -}}
+{{- end -}}
+
+{{- /* 1. Seed bootstrap-only top-level keys when missing (fresh install) */ -}}
+{{- range $k, $v := $spec.bootstrapDefaults -}}
+{{-   if not (hasKey $cfg $k) -}}
+{{-     $_ := set $cfg $k (deepCopy $v) -}}
+{{-   end -}}
+{{- end -}}
+
+{{- /* 2. Enforce declarative top-level globals while preserving unmanaged keys */ -}}
+{{- range $k, $v := $spec.globals -}}
+{{-   $_ := set $cfg $k $v -}}
+{{- end -}}
+
+{{- /* 3. Merge profiles.defaults (guarding backgroundImage with stat) */ -}}
+{{- $profiles := dict -}}
+{{- if and (hasKey $cfg "profiles") (kindIs "map" $cfg.profiles) -}}
+{{-   $profiles = $cfg.profiles -}}
+{{- end -}}
+{{- $defaults := dict -}}
+{{- if and (hasKey $profiles "defaults") (kindIs "map" $profiles.defaults) -}}
+{{-   $defaults = $profiles.defaults -}}
+{{- end -}}
+{{- $desiredDefaults := deepCopy $spec.profileDefaults -}}
+{{- if hasKey $desiredDefaults "backgroundImage" -}}
+{{-   $bg := toString (index $desiredDefaults "backgroundImage") -}}
+{{-   $homeSlash := replace "\\" "/" .chezmoi.homeDir -}}
+{{-   if hasPrefix "~/" $bg -}}
+{{-     $bg = printf "%s/%s" $homeSlash (trimPrefix "~/" $bg) -}}
+{{-   end -}}
+{{-   if stat $bg -}}
+{{-     $_ := set $desiredDefaults "backgroundImage" $bg -}}
+{{-   else -}}
+{{-     $_ := unset $desiredDefaults "backgroundImage" -}}
+{{-     $_ := unset $desiredDefaults "backgroundImageOpacity" -}}
+{{-     $_ := unset $desiredDefaults "backgroundImageStretchMode" -}}
+{{-   end -}}
+{{- end -}}
+{{- $_ := set $profiles "defaults" (mergeOverwrite $defaults $desiredDefaults) -}}
+
+{{- /* 4. Reconcile profiles.list: drop stale fake GUIDs, overlay WSL & built-in profiles, preserve all others */ -}}
+{{- $rawList := list -}}
+{{- if and (hasKey $profiles "list") (kindIs "slice" $profiles.list) -}}
+{{-   $rawList = $profiles.list -}}
+{{- end -}}
+{{- $staleGuids := dict -}}
+{{- range $g := $spec.staleProfileGuids -}}
+{{-   $_ := set $staleGuids (lower $g) true -}}
+{{- end -}}
+{{- $cleanList := list -}}
+{{- range $p := $rawList -}}
+{{-   if kindIs "map" $p -}}
+{{-     $g := lower (toString (index $p "guid" | default "")) -}}
+{{-     if not (hasKey $staleGuids $g) -}}
+{{-       $cleanList = append $cleanList $p -}}
+{{-     end -}}
+{{-   end -}}
+{{- end -}}
+
+{{- $psLookupTemplate := `try { $d = '__DISTRO__'; $dirs = @((Join-Path $env:LOCALAPPDATA 'Microsoft\Windows Terminal\Fragments\Microsoft.WSL'), (Join-Path $env:ProgramData 'Microsoft\Windows Terminal\Fragments\Microsoft.WSL')); foreach ($dir in $dirs) { if ($dir -and (Test-Path -LiteralPath $dir)) { foreach ($f in (Get-ChildItem -LiteralPath $dir -Filter '*.json' -File -ErrorAction SilentlyContinue)) { $obj = [System.IO.File]::ReadAllText($f.FullName) | ConvertFrom-Json; foreach ($p in @($obj.profiles)) { if ($p -and $p.guid -and (($p.name -ieq $d) -or ($p.commandline -imatch ('(?:^|\s)(?:-d|--distribution)\s+"?' + [regex]::Escape($d) + '(?:"|\s|$)')))) { [Console]::Out.Write([string]$p.guid); exit 0 } } } } } } catch {}; exit 0` -}}
+
+{{- range $wslSpec := $spec.wslProfileOverlays -}}
+{{-   $distro := lower (toString (index $wslSpec "matchDistro")) -}}
+{{-   $overrides := index $wslSpec "overrides" -}}
+{{-   $cmdPattern := printf `(?i)(?:^|\s)(?:-d|--distribution)\s+"?%s(?:"|\s|$)` $distro -}}
+{{-   $updated := list -}}
+{{-   $matched := false -}}
+{{-   range $p := $cleanList -}}
+{{-     $src := lower (toString (index $p "source" | default "")) -}}
+{{-     $nm := lower (toString (index $p "name" | default "")) -}}
+{{-     $cmd := toString (index $p "commandline" | default "") -}}
+{{-     $isWsl := or (eq $src "microsoft.wsl") (eq $src "windows.terminal.wsl") -}}
+{{-     $isDistro := or (eq $nm $distro) (and (ne $cmd "") (regexMatch $cmdPattern $cmd)) -}}
+{{-     if and $isWsl $isDistro -}}
+{{-       $updated = append $updated (mergeOverwrite $p (deepCopy $overrides)) -}}
+{{-       $matched = true -}}
+{{-     else -}}
+{{-       $updated = append $updated $p -}}
+{{-     end -}}
+{{-   end -}}
+{{-   if not $matched -}}
+{{-     $psScript := replace "__DISTRO__" $distro $psLookupTemplate -}}
+{{-     $discoveredGuid := output "powershell" "-NoLogo" "-NoProfile" "-NonInteractive" "-Command" $psScript | trim -}}
+{{-     if ne $discoveredGuid "" -}}
+{{-       $newEntry := mergeOverwrite (dict "guid" $discoveredGuid "source" "Microsoft.WSL") (deepCopy $overrides) -}}
+{{-       $updated = append $updated $newEntry -}}
+{{-     end -}}
+{{-   end -}}
+{{-   $cleanList = $updated -}}
+{{- end -}}
+
+{{- range $ov := $spec.profileOverlays -}}
+{{-   $targetGuid := lower (toString (index $ov "guid")) -}}
+{{-   $updated := list -}}
+{{-   $matched := false -}}
+{{-   range $p := $cleanList -}}
+{{-     if eq (lower (toString (index $p "guid" | default ""))) $targetGuid -}}
+{{-       $updated = append $updated (mergeOverwrite $p (deepCopy $ov)) -}}
+{{-       $matched = true -}}
+{{-     else -}}
+{{-       $updated = append $updated $p -}}
+{{-     end -}}
+{{-   end -}}
+{{-   if not $matched -}}
+{{-     $updated = append $updated (deepCopy $ov) -}}
+{{-   end -}}
+{{-   $cleanList = $updated -}}
+{{- end -}}
+{{- $_ := set $profiles "list" $cleanList -}}
+{{- $_ := set $cfg "profiles" $profiles -}}
+
+{{- /* 5. Upsert keybindings by normalized keys chord, preserving extra GUI bindings */ -}}
+{{- $rawBindings := list -}}
+{{- if and (hasKey $cfg "keybindings") (kindIs "slice" $cfg.keybindings) -}}
+{{-   $rawBindings = $cfg.keybindings -}}
+{{- end -}}
+{{- range $desiredKb := $spec.keybindings -}}
+{{-   $targetKeys := lower (toString (index $desiredKb "keys")) -}}
+{{-   $updated := list -}}
+{{-   $matched := false -}}
+{{-   range $kb := $rawBindings -}}
+{{-     $kbKeys := "" -}}
+{{-     if and (kindIs "map" $kb) (hasKey $kb "keys") (kindIs "string" (index $kb "keys")) -}}
+{{-       $kbKeys = lower (index $kb "keys") -}}
+{{-     end -}}
+{{-     if and (ne $kbKeys "") (eq $kbKeys $targetKeys) -}}
+{{-       $updated = append $updated (mergeOverwrite $kb (deepCopy $desiredKb)) -}}
+{{-       $matched = true -}}
+{{-     else -}}
+{{-       $updated = append $updated $kb -}}
+{{-     end -}}
+{{-   end -}}
+{{-   if not $matched -}}
+{{-     $updated = append $updated (deepCopy $desiredKb) -}}
+{{-   end -}}
+{{-   $rawBindings = $updated -}}
+{{- end -}}
+{{- $_ := set $cfg "keybindings" $rawBindings -}}
+
+{{- /* 6. Upsert color schemes by name (case-insensitive), preserving extra GUI schemes */ -}}
+{{- $rawSchemes := list -}}
+{{- if and (hasKey $cfg "schemes") (kindIs "slice" $cfg.schemes) -}}
+{{-   $rawSchemes = $cfg.schemes -}}
+{{- end -}}
+{{- range $desiredScheme := $spec.schemes -}}
+{{-   $targetName := lower (toString (index $desiredScheme "name")) -}}
+{{-   $updated := list -}}
+{{-   $matched := false -}}
+{{-   range $s := $rawSchemes -}}
+{{-     if and (kindIs "map" $s) (eq (lower (toString (index $s "name" | default ""))) $targetName) -}}
+{{-       $updated = append $updated (mergeOverwrite $s (deepCopy $desiredScheme)) -}}
+{{-       $matched = true -}}
+{{-     else -}}
+{{-       $updated = append $updated $s -}}
+{{-     end -}}
+{{-   end -}}
+{{-   if not $matched -}}
+{{-     $updated = append $updated (deepCopy $desiredScheme) -}}
+{{-   end -}}
+{{-   $rawSchemes = $updated -}}
+{{- end -}}
+{{- $_ := set $cfg "schemes" $rawSchemes -}}
+
+{{- $cfg | toPrettyJson "    " -}}

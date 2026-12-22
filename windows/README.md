@@ -122,6 +122,10 @@ PowerShell verb aliases (`Mount-BodyDisk`, `Dismount-BodyDisk`, `Get-BodyDiskSta
 
 ## Maintenance & Notes
 
+- **Windows Terminal (`chezmoi` scoped merge)**:
+  - Declarative settings live in `windows/.chezmoitemplates/windows-terminal.json` and are merged into the live `settings.json` by `windows/AppData/Local/Packages/Microsoft.WindowsTerminal_8wekyb3d8bbwe/LocalState/modify_settings.json` (`chezmoi:modify-template`).
+  - Rather than overwriting the entire file, `chezmoi apply` preserves auto-discovered dynamic profiles and extra GUI tweaks/schemes/keybindings, removes stale fake GUIDs, hides noisy built-ins (`Azure Cloud Shell`, legacy `Windows PowerShell`), and dynamically overlays your machine's real `Microsoft.WSL` NixOS profile GUID (matched in live `settings.json` first, falling back to `Fragments\Microsoft.WSL\*.json`).
+  - `backgroundImage` (along with its opacity/stretch settings) is guarded with a file-exists check so fresh machines do not warn before OneDrive finishes syncing.
 - **FUTO Notes LAN Sync**:
   - **Windows 11**: FUTO Notes is not published on `winget`. Install the signed per-user auto-updating installer (`FUTO-Notes-2.0.8-x64-setup.exe`) directly from [notes.futo.tech](https://notes.futo.tech).
   - **Android**: Install from Google Play or the release APK at [notes.futo.tech](https://notes.futo.tech). If `.local` mDNS fails to resolve on Android, assign `waist` a DHCP reservation on your router and use `http://<waist-lan-ip>:3005` instead.
